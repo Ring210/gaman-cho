@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gaman-cho-v1.3.1';
+const CACHE_NAME = 'gaman-cho-v1.4.0';
 const ASSETS = [
   './',
   './index.html',

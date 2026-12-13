@@ -158,6 +158,15 @@
       padding: 6px 13px; border: var(--bw) solid var(--border); border-radius: 999px;
       background: #FFFFFF; font-size: 13px; font-weight: 800; cursor: pointer;
     }
+    .shop-chips-wrap { margin-top: 8px; }
+    .shop-chips-wrap[hidden] { display: none; }
+    .shop-chips-label { font-size: 11px; font-weight: 900; color: var(--muted); margin-bottom: 5px; }
+    .chips.shop-chips {
+      flex-wrap: nowrap; overflow-x: auto; margin-bottom: 0; padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    }
+    .chips.shop-chips::-webkit-scrollbar { display: none; }
+    .chips.shop-chips .chip { flex: 0 0 auto; white-space: nowrap; }
     .warn-card {
       background: #FFFFFF; border: var(--bw) solid var(--border);
       box-shadow: 5px 5px 0 #111111; padding: 16px; margin-bottom: 14px;
@@ -333,7 +342,7 @@
     </button>
   </header>
 
-  <main id="view-home" class="view active">
+  <main id="view-home" class="view">
     <div class="card card-shadow">
       <div class="hero-label">直近7日の衝動買い</div>
       <div class="hero-amount" id="homeImpulseYen">¥0</div>
@@ -372,7 +381,7 @@
     <div class="sub-note">グラフか一覧を押すと、中身を確認できます。</div>
   </main>
 
-  <main id="view-capture" class="view">
+  <main id="view-capture" class="view active">
     <div id="cap-launcher">
       <h1 class="page-title">レシート・バーコード記録</h1>
       <div class="card card-shadow">
@@ -415,7 +424,12 @@
         <select class="select" id="janCat"></select>
         <select class="select select-dark" id="janRule"></select>
       </div>
-      <div class="field"><label>店舗</label><input class="input" id="janShop" placeholder="例：コンビニ" /></div>
+      <div class="field"><label>店舗</label><input class="input" id="janShop" placeholder="例：コンビニ" />
+        <div class="shop-chips-wrap" id="janShopChipsWrap" hidden>
+          <div class="shop-chips-label">よく行くお店</div>
+          <div class="chips shop-chips" id="janShopChips"></div>
+        </div>
+      </div>
       <div class="grid-2">
         <button class="btn" id="janCancelBtn">やめる</button>
         <button class="btn btn-black" id="janSaveBtn">記録して保存</button>
@@ -425,7 +439,12 @@
     <div id="cap-receipt" style="display:none;">
       <h1 class="page-title">内容を確認</h1>
       <div class="card-dashed">読み取りました。内容を確認して保存してください。</div>
-      <div class="field"><label>店舗</label><input class="input" id="recShop" /></div>
+      <div class="field"><label>店舗</label><input class="input" id="recShop" />
+        <div class="shop-chips-wrap" id="recShopChipsWrap" hidden>
+          <div class="shop-chips-label">よく行くお店</div>
+          <div class="chips shop-chips" id="recShopChips"></div>
+        </div>
+      </div>
       <div class="field"><label>日時</label><input class="input" id="recDatetime" type="datetime-local" /></div>
       <div id="recItemsContainer"></div>
       <button class="btn btn-sm" id="addRecItemBtn" style="margin-bottom:14px;">品目を追加</button>
@@ -521,9 +540,9 @@
   </main>
 
   <nav class="bottom-nav">
-    <button class="nav-item active" data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg><span>ホーム</span></button>
+    <button class="nav-item" data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg><span>ホーム</span></button>
     <button class="nav-item" data-nav="breakdown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/></svg><span>内訳</span></button>
-    <button class="nav-item cam-tab" data-nav="capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7 10 4h4l1.5 3"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>撮る</span></button>
+    <button class="nav-item cam-tab active" data-nav="capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7 10 4h4l1.5 3"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>撮る</span></button>
     <button class="nav-item" data-nav="reduce"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6 6 4-4 8 8"/><path d="M21 11v5h-5"/></svg><span>減らす</span></button>
     <button class="nav-item" data-nav="report"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M7 21v-7"/><path d="M12 21V5"/><path d="M17 21v-10"/></svg><span>レポート</span></button>
   </nav>
@@ -903,6 +922,40 @@
     $("cap-jan").style.display = which === "jan" ? "" : "none";
     $("cap-receipt").style.display = which === "receipt" ? "" : "none";
   }
+  /* よく行くお店: 記録の店舗を頻度順（同数は最近使った順）に並べる */
+  function frequentShops(limit) {
+    const map = new Map();
+    (state.records || []).forEach(r => {
+      const shop = String(r.shop || "").trim();
+      if (!shop || shop === "（店舗未入力）") return;
+      const cur = map.get(shop) || { shop, count: 0, latest: "" };
+      cur.count++;
+      if (String(r.datetime || "") > cur.latest) cur.latest = String(r.datetime || "");
+      map.set(shop, cur);
+    });
+    return Array.from(map.values())
+      .sort((a, b) => (b.count - a.count) || b.latest.localeCompare(a.latest))
+      .slice(0, limit || 8)
+      .map(e => e.shop);
+  }
+  function renderShopChips() {
+    const shops = frequentShops(8);
+    [["recShopChipsWrap", "recShopChips", "recShop"],
+     ["janShopChipsWrap", "janShopChips", "janShop"]].forEach(([wrapId, listId, inputId]) => {
+      const wrap = $(wrapId), list = $(listId), input = $(inputId);
+      if (!wrap || !list || !input) return;
+      list.innerHTML = "";
+      wrap.hidden = !shops.length;
+      shops.forEach(shop => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip";
+        chip.textContent = shop;
+        chip.addEventListener("click", () => { input.value = shop; });
+        list.appendChild(chip);
+      });
+    });
+  }
   function effectiveJanRule() {
     const sel = state.rules.find(r => r.id === $("janRule").value);
     return sel || matchRule($("janName").value.trim(), $("janCat").value);
@@ -1161,6 +1214,7 @@
     const rule = data.ruleId ? state.rules.find(r => r.id === data.ruleId) : matchRule(data.name || "", $("janCat").value);
     $("janRule").value = rule ? rule.id : "";
     setJanLookupStatus("", false);
+    renderShopChips();
     showCapture("jan");
     updateJanWarn();
     if (data.code) runJanLookup(data.code, false);
@@ -1295,10 +1349,217 @@
     }
     return date ? `${date}T${time || "12:00"}` : "";
   }
-  function parseReceiptLines(rawLines) {
+  /* ----- 店舗名の抽出・補完 -----
+     ヘッダ領域の行を候補としてスコア付けし、チェーン辞書と自分の過去の店舗名で
+     OCRの誤読を正式名へ補完する（例: セブンイレフン 岐阜駅前店 → セブン-イレブン 岐阜駅前店）。 */
+  const SHOP_CHAINS = [
+    ["セブン-イレブン", ["セブンイレブン", "7-ELEVEN", "セブンイレフン"]],
+    ["ファミリーマート", ["ファミリーマート", "ファミマ"]],
+    ["ローソン", ["ローソン", "LAWSON"]],
+    ["ミニストップ", ["ミニストップ"]],
+    ["デイリーヤマザキ", ["デイリーヤマザキ"]],
+    ["イオン", ["イオン", "AEON"]],
+    ["マックスバリュ", ["マックスバリュ", "MAXVALU"]],
+    ["ライフ", ["ライフ"]],
+    ["西友", ["西友", "SEIYU"]],
+    ["イトーヨーカドー", ["イトーヨーカドー", "イトーヨーカ堂"]],
+    ["ダイエー", ["ダイエー"]],
+    ["マルエツ", ["マルエツ"]],
+    ["ベルク", ["ベルク"]],
+    ["バロー", ["バロー"]],
+    ["平和堂", ["平和堂"]],
+    ["アオキスーパー", ["アオキスーパー"]],
+    ["ゲンキー", ["ゲンキー"]],
+    ["カネスエ", ["カネスエ"]],
+    ["ヤマナカ", ["ヤマナカ"]],
+    ["スギ薬局", ["スギ薬局"]],
+    ["ウエルシア", ["ウエルシア", "ウェルシア"]],
+    ["マツモトキヨシ", ["マツモトキヨシ", "マツキヨ"]],
+    ["ココカラファイン", ["ココカラファイン"]],
+    ["ツルハドラッグ", ["ツルハドラッグ", "ツルハ"]],
+    ["ドラッグストアモリ", ["ドラッグストアモリ"]],
+    ["カワチ薬品", ["カワチ薬品"]],
+    ["ダイソー", ["ダイソー", "DAISO"]],
+    ["セリア", ["セリア"]],
+    ["キャンドゥ", ["キャンドゥ"]],
+    ["無印良品", ["無印良品"]],
+    ["ユニクロ", ["ユニクロ", "UNIQLO"]],
+    ["GU", ["GU"]],
+    ["ドン・キホーテ", ["ドン・キホーテ", "ドンキホーテ"]],
+    ["コストコ", ["コストコ", "COSTCO"]],
+    ["スターバックス", ["スターバックス", "STARBUCKS"]],
+    ["マクドナルド", ["マクドナルド"]],
+    ["モスバーガー", ["モスバーガー"]],
+    ["吉野家", ["吉野家"]],
+    ["すき家", ["すき家"]],
+    ["松屋", ["松屋"]],
+    ["ガスト", ["ガスト"]],
+    ["サイゼリヤ", ["サイゼリヤ"]]
+  ];
+  function normalizeShopKey(s) {
+    return toHalfWidth(String(s || ""))
+      .replace(/株式会社|有限会社|合同会社|（株）|\(株\)/g, "")
+      .replace(/[ァィゥェォッャュョヮ]/g, c => "アイウエオツヤユヨワ"["ァィゥェォッャュョヮ".indexOf(c)])
+      .replace(/ヶ/g, "ケ").replace(/ヴ/g, "ブ")
+      .replace(/[\s　・\-−–—ー~〜、。,.:：;；/／\\|｜()（）「」『』【】\[\]'"’]/g, "")
+      .toLowerCase();
+  }
+  function editDistance(a, b) {
+    const m = a.length, n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[n];
+  }
+  function shopSimilarity(a, b) {
+    const x = normalizeShopKey(a), y = normalizeShopKey(b);
+    if (!x || !y) return 0;
+    if (x === y) return 1;
+    if (x.includes(y) || y.includes(x)) return Math.min(x.length, y.length) / Math.max(x.length, y.length);
+    return 1 - editDistance(x, y) / Math.max(x.length, y.length);
+  }
+  function cleanShopCandidate(line) {
+    return toHalfWidth(String(line || ""))
+      .replace(/^[*＊・\-=_\s]+/, "")
+      .replace(/^(株式会社|有限会社|合同会社|（株）|\(株\))\s*/, "")
+      .replace(/\s+/g, " ").trim().slice(0, 40);
+  }
+  // チェーン名への補完。支店名（○○店）が続く場合は残す。
+  function completeChainName(line, canonical, alias) {
+    const cleaned = cleanShopCandidate(line);
+    const tokens = cleaned.split(/\s+/).filter(Boolean);
+    const aliasKey = normalizeShopKey(alias);
+    if (tokens.length > 1 && shopSimilarity(tokens[0], alias) >= 0.7) {
+      return canonical + " " + tokens.slice(1).join(" ");
+    }
+    const compact = cleaned.replace(/\s+/g, "");
+    // 「ファミリーマート岐阜駅前店」のように支店名がくっついている形
+    for (const len of [alias.length, alias.length + 1, alias.length - 1]) {
+      if (len < 2 || compact.length <= len + 2) continue;
+      const head = compact.slice(0, len);
+      if (normalizeShopKey(head) === aliasKey || shopSimilarity(head, alias) >= 0.8) {
+        const rest = compact.slice(len).replace(/^[・\-ー]+/, "");
+        if (rest.length >= 3 && /店$/.test(rest)) return canonical + " " + rest;
+        if (!rest) return canonical;
+      }
+    }
+    if (tokens.length > 1) {
+      // 先頭トークンがチェーン+支店、後ろに何か続く形
+      const first = completeChainName(tokens[0], canonical, alias);
+      if (first !== canonical) return first + " " + tokens.slice(1).join(" ");
+    }
+    return canonical;
+  }
+  function matchShopChain(line) {
+    const cleaned = cleanShopCandidate(line);
+    const lineKey = normalizeShopKey(cleaned);
+    const firstToken = cleaned.split(/\s+/)[0] || "";
+    let best = null;
+    for (const [canonical, aliases] of SHOP_CHAINS) {
+      for (const alias of aliases) {
+        const aliasKey = normalizeShopKey(alias);
+        if (!aliasKey) continue;
+        let quality = 0;
+        if (lineKey === aliasKey) quality = 1;
+        else if (aliasKey.length >= 4 && lineKey.includes(aliasKey)) quality = 0.95;
+        else if (aliasKey.length >= 3 && lineKey.includes(aliasKey) && aliasKey.length >= lineKey.length * 0.5) quality = 0.9;
+        else if (aliasKey.length <= 2 && normalizeShopKey(firstToken) === aliasKey) quality = 0.95;
+        else {
+          const sim = shopSimilarity(firstToken, alias);
+          if (sim >= 0.72 && Math.abs(normalizeShopKey(firstToken).length - aliasKey.length) <= 2) quality = sim;
+        }
+        if (quality > 0 && (!best || quality > best.quality)) {
+          best = { canonical, alias, quality, completed: completeChainName(cleaned, canonical, alias) };
+        }
+      }
+    }
+    return best;
+  }
+  const SHOP_EXCLUDE = /(〒|TEL|電話|登録番号|インボイス|適格請求書|https?:|www\.|領収書|領収証|レシート|明細書|お買上|お買い上げ|合計|小計|消費税|税込価格|税抜価格|ポイント|残高|お預り|お預かり|お釣り|おつり|現金|クレジット|担当|レジ|責任者|会員番号|ありがとう|ご来店|お越し|いらっしゃい|営業時間|定休日|駐車場|事業者番号|法人番号|店舗コード|取引番号|伝票|承認番号|お客様控え|再発行)/i;
+  function isShopExcluded(line) {
+    const s = String(line || "").trim();
+    if (s.length < 2 || s.length > 45) return true;
+    if (/^[\d\s.,¥円\-*※:：/]+$/.test(s)) return true;                 // 数字・記号だけ
+    if (/T\d{13}/.test(s.replace(/\s/g, ""))) return true;              // インボイス登録番号
+    if (SHOP_EXCLUDE.test(s)) return true;
+    if (REC_META.test(s)) return true;
+    if (/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/.test(s)) return true; // 日付
+    if (/(令和|平成)\s*\d+年/.test(s) || /\d{4}年\s*\d{1,2}月/.test(s)) return true;
+    if (/^\d{1,2}:\d{2}/.test(s)) return true;                           // 時刻
+    // 住所: 県/市/区/町/丁目/番地 + 数字（「岐阜駅前店」のような支店名は数字なしなので残る）
+    if (/(都|道|府|県|市|区|郡|町|村|丁目|番地|号室)/.test(s) && /\d/.test(s)) return true;
+    if (/^\d{3}-\d{4}/.test(s)) return true;                             // 郵便番号
+    if (/^0\d{1,4}-\d{1,4}-\d{4}/.test(s.replace(/\s/g, ""))) return true; // 電話番号
+    return false;
+  }
+  function extractShopName(rawLines, knownShops, lineHeights) {
     const lines = (rawLines || []).map(normalizeReceiptLine).filter(Boolean);
+    const known = Array.from(new Set((knownShops || []).map(s => String(s || "").trim()).filter(Boolean)));
+    let cutoff = Math.min(12, lines.length);
+    for (let i = 0; i < Math.min(15, lines.length); i++) {
+      if (i > 0 && (REC_TOTAL.test(lines[i]) || REC_SUBTOTAL.test(lines[i]))) { cutoff = Math.min(cutoff, i); break; }
+    }
+    const heights = Array.isArray(lineHeights) ? lineHeights.slice(0, cutoff).filter(h => h > 0) : [];
+    const medianH = heights.length ? heights.slice().sort((a, b) => a - b)[Math.floor(heights.length / 2)] : 0;
+    let best = null;
+    for (let idx = 0; idx < cutoff; idx++) {
+      const line = lines[idx];
+      if (/^[-=*_・.]{3,}$/.test(line)) continue;
+      if (isShopExcluded(line)) continue;
+      const cleaned = cleanShopCandidate(line);
+      if (cleaned.length < 2) continue;
+      let score = (12 - idx) * 2;                                    // 上の方ほど店名らしい
+      if (cleaned.length >= 2 && cleaned.length <= 20) score += 6;
+      else if (cleaned.length > 30) score -= 8;
+      if (/(支店|本店|店)$/.test(cleaned)) score += 12;
+      if (/(マート|ストア|ドラッグ|薬局|スーパー|コンビニ|市場|百貨店|ショップ|ホームセンター)/.test(cleaned)) score += 10;
+      const hasKana = /[ァ-ヶ]/.test(cleaned), hasKanji = /[一-鿿]/.test(cleaned), hasAlpha = /[A-Za-z]/.test(cleaned);
+      score += (hasKana ? 4 : 0) + (hasKanji ? 4 : 0) + (hasAlpha ? 3 : 0);
+      const digitRatio = (cleaned.match(/\d/g) || []).length / Math.max(1, cleaned.length);
+      if (digitRatio > 0.3) score -= 15;
+      if (extractTrailingPrice(line)) score -= 30;                   // 価格で終わる行は品目
+      if (medianH > 0 && lineHeights && lineHeights[idx] > 0) {
+        score += Math.max(-4, Math.min(12, (lineHeights[idx] / medianH - 1) * 12)); // 大きい文字は店名らしい
+      }
+      const chain = matchShopChain(cleaned);
+      if (chain) score += 45 * chain.quality;
+      let past = null;
+      for (const shop of known) {
+        const sim = shopSimilarity(cleaned, shop);
+        const exact = normalizeShopKey(cleaned) === normalizeShopKey(shop);
+        const q = exact ? 1 : sim;
+        if (q >= 0.72 && (!past || q > past.quality)) past = { shop, quality: q };
+      }
+      if (past) score += 42 * past.quality;
+      let shop = cleaned, source = "ocr";
+      if (past && past.quality >= 0.8) { shop = past.shop; source = "past"; }
+      else if (chain) { shop = chain.completed; source = "chain"; }
+      else if (past) { shop = past.shop; source = "past"; }
+      if (!best || score > best.score) best = { shop, score, source, lineIndex: idx };
+    }
+    if (!best) return { shop: "", confidence: 0, source: "", lineIndex: -1, score: 0 };
+    let confidence = Math.max(0.1, Math.min(0.98, best.score / 90));
+    if (best.source === "chain" || best.source === "past") confidence = Math.max(confidence, 0.85);
+    return { shop: best.shop.slice(0, 40), confidence, source: best.source, lineIndex: best.lineIndex, score: best.score };
+  }
+  function knownShopNames() {
+    return Array.from(new Set((state.records || []).map(r => String(r.shop || "").trim())
+      .filter(s => s && s !== "（店舗未入力）")));
+  }
+  function parseReceiptLines(rawLines, options) {
+    const opts = Array.isArray(options) ? { knownShops: options } : (options || {});
+    const lines = (rawLines || []).map(normalizeReceiptLine).filter(Boolean);
+    const shopInfo = extractShopName(lines, opts.knownShops || knownShopNames(), opts.lineHeights);
     const result = {
-      shop: "", datetime: parseReceiptDate(lines), items: [],
+      shop: shopInfo.shop, shopConfidence: shopInfo.confidence, shopSource: shopInfo.source,
+      datetime: parseReceiptDate(lines), items: [],
       paidTotal: null, subtotal: null, tax: null, discountTotal: 0,
       taxMode: "", score: 0, residual: null
     };
@@ -1315,6 +1576,7 @@
     };
     for (let idx = 0; idx < lines.length; idx++) {
       const line = lines[idx];
+      if (idx === shopInfo.lineIndex) continue;                          // 店名として採用した行
       if (/^[-=*_・.]{3,}$/.test(line)) continue;                       // 区切り線
       if (REC_COUNT_LINE.test(line)) { pendingName = ""; continue; }
       const trailing = extractTrailingPrice(line);
@@ -1371,15 +1633,11 @@
 
       // --- ここから品目エリア ---
       if (REC_META.test(line)) { continue; }
+      // ヘッダ領域の住所・電話・挨拶などは品名の折り返し候補にしない
+      if (!result.items.length && idx < 12 && isShopExcluded(line)) { continue; }
       if (/^\d{4}[\/\-.]/.test(line) || /(令和|平成)\d+年/.test(line)) continue; // 日付行
       if (/^\d{8,13}$/.test(line.replace(/\s/g, ""))) continue;                  // JANコードだけの行
       if (/^(領収書|領収証|レシート|明細書|お買上明細|売上票)$/.test(line)) continue;
-
-      // 店名: 最初の「数字で始まらない・価格で終わらない」行
-      if (!result.shop && !result.items.length && !trailing && line.length >= 2 && !/^\d/.test(line)) {
-        result.shop = line.slice(0, 40);
-        continue;
-      }
 
       // 数量パターン: @150×2 / 150円×2 / 単価150×2（行末価格の有無どちらも）
       const qtyUnit = line.match(/(?:@|単価)\s*¥?\s*([\d.,]+)\s*円?\s*[×xX*]\s*(\d+)\s*(?:点|個)?/) ||
@@ -1470,12 +1728,13 @@
     if (/(コーヒー|カフェ|ラテ|紅茶)/.test(n) && /(店|カフェ)/.test(n)) return "外食・カフェ";
     return "お菓子・飲み物";
   }
-  function parseReceiptText(text) {
-    return parseReceiptLines(String(text || "").split(/\r?\n/));
+  function parseReceiptText(text, knownShops) {
+    return parseReceiptLines(String(text || "").split(/\r?\n/),
+      knownShops ? { knownShops } : undefined);
   }
   // OCR の words/lines（bbox・confidence付き）から行を再構成する
-  function linesFromOcrData(data) {
-    if (!data) return [];
+  function ocrLinesWithHeights(data) {
+    if (!data) return null;
     const words = [];
     const collect = (arr) => (arr || []).forEach(w => {
       if (w && w.text && w.bbox) words.push(w);
@@ -1500,7 +1759,8 @@
       row.cy = row.words.reduce((a, x) => a + (x.bbox.y0 + x.bbox.y1) / 2, 0) / row.words.length;
     }
     rows.sort((a, b) => a.cy - b.cy);
-    return rows.map(row => {
+    const lines = [], heights = [];
+    rows.forEach(row => {
       const ws = row.words.slice().sort((a, b) => a.bbox.x0 - b.bbox.x0);
       let out = "";
       ws.forEach((w, i) => {
@@ -1511,15 +1771,26 @@
         const jp = /[぀-ヿ一-鿿]/;
         out += (jp.test(prev) && jp.test(next)) ? t : " " + t;
       });
-      return out;
-    }).filter(Boolean);
+      if (out) {
+        lines.push(out);
+        heights.push(Math.max(...row.words.map(w => w.bbox.y1 - w.bbox.y0)));
+      }
+    });
+    return lines.length ? { lines, heights } : null;
   }
-  function parseOcrData(data) {
-    const fromWords = linesFromOcrData(data);
+  function linesFromOcrData(data) {
+    const r = ocrLinesWithHeights(data);
+    return r ? r.lines : null;
+  }
+  function parseOcrData(data, knownShops) {
+    const fromWords = ocrLinesWithHeights(data);
     const candidates = [];
-    if (fromWords && fromWords.length) candidates.push(parseReceiptLines(fromWords));
-    if (data && data.text) candidates.push(parseReceiptText(data.text));
-    if (!candidates.length) return parseReceiptText("");
+    if (fromWords && fromWords.lines.length) {
+      candidates.push(parseReceiptLines(fromWords.lines,
+        { knownShops: knownShops || knownShopNames(), lineHeights: fromWords.heights }));
+    }
+    if (data && data.text) candidates.push(parseReceiptText(data.text, knownShops));
+    if (!candidates.length) return parseReceiptText("", knownShops);
     candidates.sort((a, b) => b.score - a.score);
     return candidates[0];
   }
@@ -1637,6 +1908,7 @@
     if (rawEl) rawEl.textContent = data.rawText || "";
     const details = $("recOcrDetails");
     if (details) details.style.display = data.rawText ? "" : "none";
+    renderShopChips();
     showCapture("receipt");
     updateRecDiff();
   }
@@ -2366,9 +2638,9 @@
     $("modalBackdrop").classList.add("open");
   });
 
-  function renderAll() { renderHome(); renderBreakdown(); renderReduce(); renderReport(); renderTimeline(); }
+  function renderAll() { renderHome(); renderBreakdown(); renderReduce(); renderReport(); renderTimeline(); renderShopChips(); }
   // 純粋関数のテスト用フック（UIからは使わない）
-  window.GamanCho = { parseReceiptText, parseReceiptLines, parseOcrData, allocateDiff, janCheckDigitValid, parseJancodeHtml, lookupJanProduct };
+  window.GamanCho = { parseReceiptText, parseReceiptLines, parseOcrData, allocateDiff, janCheckDigitValid, parseJancodeHtml, lookupJanProduct, extractShopName, frequentShops };
   populateJanSelects();
   populateRuleCat();
   if ("serviceWorker" in navigator) {
@@ -2379,8 +2651,10 @@
     });
   }
   renderAll();
+  // 起動時は「撮る」タブ（撮影ランチャー）。?tab= のディープリンク（通知など）があればそちらを優先。
+  // カメラは自動で開かない（起動直後の許可プロンプトを避ける）。
   const tabParam = new URLSearchParams(location.search).get("tab");
-  if (tabParam && ["home","breakdown","capture","reduce","report","timeline"].includes(tabParam)) switchTab(tabParam);
+  switchTab(tabParam && ["home","breakdown","capture","reduce","report","timeline"].includes(tabParam) ? tabParam : "capture");
 })();
 </script>
 </body>
