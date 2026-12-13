@@ -1,0 +1,26 @@
+{
+  "name": "がまん帳 - 衝動買い抑制家計簿",
+  "short_name": "がまん帳",
+  "description": "レシート・JANバーコード撮影で衝動買いを可視化し、減らしたい買い物を楽しくコントロールする家計簿PWA",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FACC15",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

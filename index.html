@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FACC15" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="がまん帳" />
+  <title>がまん帳</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" id="faviconLink" />
+  <link rel="apple-touch-icon" href="./icon-192.png" id="appleIconLink" />
+  <style>
+    :root {
+      --accent: #FACC15;
+      --accent-ink: #111111;
+      --bg: #F3F3F3;
+      --card: #FFFFFF;
+      --ink: #111111;
+      --muted: #666666;
+      --border: #111111;
+      --danger: #DC2626;
+      --bw: 2px;
+      --shadow: 4px 4px 0px #111111;
+      --nav-h: 68px;
+    }
+    [data-theme="mono"] { --accent: #111111; --accent-ink: #FFFFFF; }
+    [data-theme="blue"] { --accent: #1D4ED8; --accent-ink: #FFFFFF; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      font-size: 15px; line-height: 1.45;
+      overscroll-behavior-y: none;
+    }
+    .app-shell {
+      max-width: 480px; margin: 0 auto; min-height: 100dvh;
+      background: var(--bg); position: relative;
+      padding-bottom: calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--card); border-bottom: var(--bw) solid var(--border);
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand { font-size: 20px; font-weight: 900; letter-spacing: -0.02em; }
+    .icon-btn {
+      width: 40px; height: 40px; background: var(--card);
+      border: var(--bw) solid var(--border); border-radius: 4px;
+      display: grid; place-items: center; cursor: pointer; color: var(--ink);
+    }
+    .icon-btn:active { transform: translate(2px, 2px); }
+    .view { display: none; padding: 16px; }
+    .view.active { display: block; }
+    h1.page-title { font-size: 20px; font-weight: 900; margin: 2px 0 14px; }
+    .sub-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .card {
+      background: var(--card); border: var(--bw) solid var(--border);
+      border-radius: 4px; padding: 16px; margin-bottom: 14px;
+    }
+    .card-shadow { box-shadow: var(--shadow); }
+    .card-dashed {
+      background: var(--card); border: var(--bw) dashed var(--border);
+      border-radius: 4px; padding: 12px 14px; margin-bottom: 14px;
+      font-size: 13px; font-weight: 600;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      width: 100%; min-height: 46px; padding: 10px 14px;
+      font-size: 15px; font-weight: 800; border-radius: 4px;
+      border: var(--bw) solid var(--border); background: var(--card); color: var(--ink);
+      cursor: pointer;
+    }
+    .btn:active { transform: translate(2px, 2px); box-shadow: none !important; }
+    .btn-black { background: #111111; color: #FFFFFF; box-shadow: 3px 3px 0 #111111; }
+    .btn-accent { background: var(--accent); color: var(--accent-ink); box-shadow: 3px 3px 0 #111111; }
+    .btn-sm { min-height: 36px; padding: 6px 12px; font-size: 13px; width: auto; }
+    .link-btn {
+      background: none; border: none; padding: 2px 4px; font-size: 13px;
+      font-weight: 800; text-decoration: underline; cursor: pointer; color: var(--ink);
+    }
+    .link-danger { color: var(--danger); }
+    .hero-label { font-size: 14px; font-weight: 800; margin-bottom: 4px; }
+    .hero-amount { font-size: 42px; font-weight: 900; line-height: 1.08; letter-spacing: -0.03em; margin: 4px 0 8px; }
+    .hero-sub { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+    .hero-count { font-size: 18px; font-weight: 900; }
+    .hero-diff { font-size: 13px; color: var(--muted); font-weight: 700; }
+    .week-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr);
+      border: var(--bw) solid var(--border); background: var(--card);
+    }
+    .week-cell { border-right: var(--bw) solid var(--border); text-align: center; cursor: pointer; }
+    .week-cell:last-child { border-right: none; }
+    .week-head { font-size: 11px; font-weight: 800; padding: 4px 0; border-bottom: var(--bw) solid var(--border); background: #FFFFFF; }
+    .week-head.today { background: #111111; color: #FFFFFF; }
+    .week-body { height: 44px; display: grid; place-items: center; font-size: 17px; font-weight: 900; background: #FFFFFF; }
+    .week-body.has-impulse { background: var(--accent); color: var(--accent-ink); }
+    .week-body.selected-day { outline: 3px solid #111111; outline-offset: -3px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    .stat-title { font-size: 13px; font-weight: 800; margin-bottom: 6px; }
+    .stat-val { font-size: 24px; font-weight: 900; letter-spacing: -0.02em; }
+    .stat-sub { font-size: 13px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 10px; }
+    .sec-title { font-size: 18px; font-weight: 900; }
+    .list-box { border: var(--bw) solid var(--border); background: var(--card); border-radius: 4px; overflow: hidden; }
+    .rec-row {
+      padding: 13px 14px; border-bottom: 1.5px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      cursor: pointer; background: var(--card);
+    }
+    .rec-row:last-child { border-bottom: none; }
+    .rec-shop { font-size: 15px; font-weight: 900; }
+    .rec-meta { font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    .rec-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .badge-impulse {
+      background: var(--accent); color: var(--accent-ink);
+      border: 1.5px solid var(--border); font-size: 11px; font-weight: 900;
+      padding: 2px 6px; border-radius: 3px;
+    }
+    .rec-price { font-size: 16px; font-weight: 900; }
+    .seg-toggle {
+      display: grid; grid-template-columns: 1fr 1fr;
+      border: var(--bw) solid var(--border); border-radius: 4px; overflow: hidden;
+      background: var(--card); margin-bottom: 12px;
+    }
+    .seg-btn {
+      padding: 10px; font-size: 14px; font-weight: 900; border: none;
+      background: var(--card); color: var(--ink); cursor: pointer;
+    }
+    .seg-btn:first-child { border-right: var(--bw) solid var(--border); }
+    .seg-btn.active { background: var(--accent); color: var(--accent-ink); }
+    .period-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .period-label { font-size: 15px; font-weight: 900; }
+    .legend-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 0; border-bottom: 1.5px solid #E5E7EB; cursor: pointer;
+    }
+    .legend-row:last-of-type { border-bottom: none; }
+    .legend-left { display: flex; align-items: flex-start; gap: 10px; }
+    .swatch-box { width: 18px; height: 18px; border: 2px solid #111111; flex-shrink: 0; margin-top: 2px; }
+    .legend-name { font-size: 14px; font-weight: 800; }
+    .legend-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .legend-right { display: flex; align-items: baseline; gap: 8px; flex-shrink: 0; }
+    .legend-yen { font-size: 15px; font-weight: 900; }
+    .legend-pct { font-size: 13px; color: var(--muted); font-weight: 700; width: 34px; text-align: right; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; font-weight: 900; margin-bottom: 5px; }
+    .input, .select {
+      width: 100%; min-height: 44px; padding: 9px 12px;
+      border: var(--bw) solid var(--border); border-radius: 4px;
+      background: #FFFFFF; color: var(--ink); font-size: 15px; font-weight: 700;
+    }
+    .select-dark { background: #111111; color: #FFFFFF; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .chip {
+      padding: 6px 13px; border: var(--bw) solid var(--border); border-radius: 999px;
+      background: #FFFFFF; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .warn-card {
+      background: #FFFFFF; border: var(--bw) solid var(--border);
+      box-shadow: 5px 5px 0 #111111; padding: 16px; margin-bottom: 14px;
+    }
+    .tilt-badge {
+      display: inline-block; background: #111111; color: #FFFFFF;
+      font-size: 19px; font-weight: 900; padding: 4px 14px;
+      transform: rotate(-1.5deg); margin-bottom: 10px;
+    }
+    .item-box {
+      border: var(--bw) solid var(--border); border-radius: 4px;
+      padding: 12px; margin-bottom: 12px; position: relative; background: #FFFFFF;
+    }
+    .item-tag {
+      position: absolute; top: -10px; left: 10px; background: #FFFFFF;
+      padding: 0 6px; font-size: 12px; font-weight: 900;
+    }
+    .blocks-row { display: flex; gap: 5px; margin: 8px 0 6px; flex-wrap: wrap; }
+    .count-block { width: 22px; height: 22px; border: 2px solid #111111; background: #FFFFFF; }
+    .count-block.filled { background: #111111; }
+    .count-block.over { background: var(--accent); }
+    .day-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 10px; }
+    .day-tab {
+      padding: 8px 0; border: var(--bw) solid var(--border); border-radius: 4px;
+      background: #FFFFFF; font-weight: 900; font-size: 13px; cursor: pointer; text-align: center;
+    }
+    .day-tab.active { background: #111111; color: #FFFFFF; }
+    .tl-bar-wrap { margin-bottom: 14px; }
+    .tl-bar { height: 24px; border: var(--bw) solid var(--border); background: #FFFFFF; position: relative; overflow: hidden; }
+    .tl-seg { position: absolute; top: 0; bottom: 0; background: #111111; border-right: 1px solid #FFFFFF; }
+    .tl-seg.sleep { background: repeating-linear-gradient(45deg, #9CA3AF, #9CA3AF 3px, #FFFFFF 3px, #FFFFFF 6px); }
+    .tl-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-weight: 700; margin-top: 3px; }
+    .tl-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 12px; border-bottom: 1.5px solid var(--border); gap: 8px; }
+    .tl-row:last-child { border-bottom: none; }
+    .rep-title { font-size: 15px; font-weight: 900; padding-bottom: 8px; border-bottom: 1.5px solid #E5E7EB; margin-bottom: 10px; }
+    .rep-list { list-style: none; padding: 0; margin: 0; }
+    .rep-list li { position: relative; padding-left: 16px; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+    .rep-list li::before { content: "■"; position: absolute; left: 0; top: 0; font-size: 11px; color: #111111; }
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+      width: 100%; max-width: 480px; z-index: 40;
+      background: #FFFFFF; border-top: var(--bw) solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .nav-item {
+      height: var(--nav-h); border: none; border-right: 1.5px solid var(--border);
+      background: #FFFFFF; color: var(--ink);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font-size: 11px; font-weight: 900; cursor: pointer; position: relative;
+    }
+    .nav-item:last-child { border-right: none; }
+    .nav-item.active::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--accent); }
+    .nav-item.cam-tab { background: var(--accent); color: var(--accent-ink); }
+    .nav-item.cam-tab.active { background: #111111; color: #FFFFFF; }
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.48); z-index: 60;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .backdrop.open { display: flex; }
+    .sheet {
+      width: 100%; max-width: 480px; max-height: 88dvh; overflow-y: auto;
+      background: #FFFFFF; border-top: 3px solid #111111;
+      border-left: 2px solid #111111; border-right: 2px solid #111111;
+      padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+    }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .sheet-title { font-size: 18px; font-weight: 900; }
+    .toast {
+      position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
+      background: #111111; color: #FFFFFF; border: 2px solid var(--accent);
+      padding: 10px 16px; border-radius: 4px; font-size: 13px; font-weight: 800;
+      z-index: 90; display: none; white-space: nowrap; box-shadow: 3px 3px 0 rgba(0,0,0,0.25);
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">がまん帳</div>
+    <button class="icon-btn" id="openSettingsBtn" aria-label="設定">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.5" fill="#fff"/>
+        <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.5" fill="#fff"/>
+        <line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2.5" fill="#fff"/>
+      </svg>
+    </button>
+  </header>
+
+  <main id="view-home" class="view active">
+    <div class="card card-shadow">
+      <div class="hero-label">直近7日の衝動買い</div>
+      <div class="hero-amount" id="homeImpulseYen">¥2,516</div>
+      <div class="hero-sub">
+        <span class="hero-count" id="homeImpulseCount">7回</span>
+        <span class="hero-diff" id="homeImpulseDiff">前の7日より4回多い</span>
+      </div>
+      <div class="week-grid" id="homeWeekGrid"></div>
+      <div class="sub-note">✓は衝動買いの記録がない日、数字は衝動買いの回数です。</div>
+    </div>
+    <div class="grid-2">
+      <div class="card" style="margin-bottom:0;"><div class="stat-title">今月の支出</div><div class="stat-val" id="homeMonthTotal">¥7,013</div></div>
+      <div class="card" style="margin-bottom:0;"><div class="stat-title">7日間のがまん</div><div class="stat-val" id="homeGamanYen">¥660</div><div class="stat-sub" id="homeGamanCount">4回</div></div>
+    </div>
+    <div class="sec-head"><div class="sec-title">最近の記録</div><button class="link-btn" id="openAllRecordsBtn">すべて見る</button></div>
+    <div class="list-box" id="homeRecentList"></div>
+  </main>
+
+  <main id="view-breakdown" class="view">
+    <h1 class="page-title">支出の内訳</h1>
+    <div class="seg-toggle">
+      <button class="seg-btn" data-bmode="7d">7日</button>
+      <button class="seg-btn active" data-bmode="month">月</button>
+    </div>
+    <div class="period-nav">
+      <button class="icon-btn" id="bdPrevBtn">‹</button>
+      <div class="period-label" id="bdPeriodLabel">2026年12月</div>
+      <button class="icon-btn" id="bdNextBtn">›</button>
+    </div>
+    <div class="card">
+      <div style="font-size:15px;font-weight:900;">合計 <span style="font-size:28px;" id="bdTotalYen">¥6,473</span></div>
+      <div style="display:flex;justify-content:center;margin:14px 0;"><svg id="pieSvg" width="244" height="244" viewBox="-122 -122 244 244"></svg></div>
+      <div id="bdLegendList"></div>
+      <div style="margin-top:14px;padding-top:12px;border-top:2px solid #111;font-size:15px;font-weight:900;" id="bdImpulseSummary">このうち衝動買い ¥1,987 (31%)</div>
+    </div>
+    <div class="sub-note">グラフか一覧を押すと、中身を確認できます。</div>
+  </main>
+
+  <main id="view-capture" class="view">
+    <div id="cap-launcher">
+      <h1 class="page-title">レシート・バーコード記録</h1>
+      <div class="card card-shadow">
+        <div style="font-weight:900;margin-bottom:8px;">カメラで撮る・画像を選ぶ</div>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">レシートから店舗・日時・品目・合計を自動読み取り。JANバーコードならレジに行く前に「買う前チェック」ができます。</p>
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none;" />
+        <div style="display:grid;gap:10px;">
+          <button class="btn btn-accent" id="btnTakeReceipt">📷 レシートを撮る・読み込む</button>
+          <button class="btn btn-black" id="btnTakeJan">▌│▌ JANバーコードで買う前チェック</button>
+        </div>
+      </div>
+      <div class="card">
+        <div style="font-size:13px;font-weight:900;margin-bottom:8px;">すぐに試す（サンプル読取）</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button class="btn btn-sm" id="demoJanBtn">サンプルJAN読取</button>
+          <button class="btn btn-sm" id="demoReceiptBtn">サンプルレシート読取</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="cap-jan" style="display:none;">
+      <h1 class="page-title">買う前にチェック</h1>
+      <div class="card-dashed">金額と店舗はバーコードに含まれないので、確認してください。</div>
+      <div class="warn-card" id="janWarnBox">
+        <div class="tilt-badge">ちょっと待った</div>
+        <div id="janWarnText" style="font-size:15px;font-weight:800;line-height:1.6;"></div>
+        <button class="btn btn-accent" id="janGamanWinBtn" style="margin-top:12px;">やっぱりやめる（がまんした！）</button>
+      </div>
+      <div style="font-size:13px;color:var(--muted);font-weight:700;margin-bottom:8px;" id="janCodeLabel">JAN 4901234567894</div>
+      <div class="field"><label>商品名</label><input class="input" id="janName" value="緑茶 525ml" /></div>
+      <div class="field"><label>金額（円）</label><input class="input" id="janPrice" type="number" value="140" /></div>
+      <div class="grid-2" style="margin-bottom:12px;">
+        <select class="select" id="janCat"></select>
+        <select class="select select-dark" id="janRule"></select>
+      </div>
+      <div class="field"><label>店舗</label><input class="input" id="janShop" value="駅の自販機" /></div>
+      <div class="grid-2">
+        <button class="btn" id="janCancelBtn">やめる</button>
+        <button class="btn btn-black" id="janSaveBtn">記録して保存</button>
+      </div>
+    </div>
+
+    <div id="cap-receipt" style="display:none;">
+      <h1 class="page-title">内容を確認</h1>
+      <div class="card-dashed">読み取りました。内容を確認して保存してください。</div>
+      <div class="field"><label>店舗</label><input class="input" id="recShop" /></div>
+      <div class="field"><label>日時</label><input class="input" id="recDatetime" type="datetime-local" /></div>
+      <div id="recItemsContainer"></div>
+      <button class="btn btn-sm" id="addRecItemBtn" style="margin-bottom:14px;">品目を追加</button>
+      <div class="field">
+        <label>支払った合計</label>
+        <input class="input" id="recPaidTotal" type="number" style="font-size:24px;font-weight:900;" />
+        <div class="sub-note" id="recDiffNote">品目の合計との差 ¥0 は、税や値引きとして各品目に割り振ります。</div>
+      </div>
+      <div class="grid-2">
+        <button class="btn" id="recCancelBtn">やめる</button>
+        <button class="btn btn-black" id="recSaveBtn">保存する</button>
+      </div>
+    </div>
+  </main>
+
+  <main id="view-reduce" class="view">
+    <h1 class="page-title">減らしたい買い物</h1>
+    <div id="reduceRuleList"></div>
+    <div class="card">
+      <div style="font-size:17px;font-weight:900;margin-bottom:10px;">新しく登録</div>
+      <div class="chips" id="presetRuleChips">
+        <button type="button" class="chip" data-name="コンビニのお菓子" data-kw="チョコ,ポテト,グミ,アイス" data-cat="お菓子・飲み物" data-lim="2" data-est="180">コンビニのお菓子</button>
+        <button type="button" class="chip" data-name="ペットボトル飲料" data-kw="お茶,コーラ,天然水,ソーダ" data-cat="お菓子・飲み物" data-lim="3" data-est="150">ペットボトル飲料</button>
+        <button type="button" class="chip" data-name="カフェのドリンク" data-kw="ラテ,コーヒー,フラペ" data-cat="外食・カフェ" data-lim="2" data-est="450">カフェのドリンク</button>
+        <button type="button" class="chip" data-name="ガチャ・くじ" data-kw="ガチャ,カプセルトイ,一番くじ" data-cat="趣味・娯楽" data-lim="1" data-est="400">ガチャ・くじ</button>
+      </div>
+      <div class="field"><label>名前</label><input class="input" id="newRuleName" placeholder="例：コンビニのお菓子" /></div>
+      <div class="field"><label>見つける言葉（カンマ区切り）</label><input class="input" id="newRuleKw" placeholder="チョコ,グミ,アイス" /><div class="sub-note">レシートの品名にこの言葉があると印がつきます。</div></div>
+      <div class="field"><label>種別まるごと対象にする</label><select class="select" id="newRuleCat"><option value="">指定しない</option></select></div>
+      <div class="grid-2">
+        <div class="field" style="margin-bottom:0;"><label>週に何回まで</label><input class="input" id="newRuleLimit" type="number" value="2" min="1" /></div>
+        <div class="field" style="margin-bottom:0;"><label>1回の金額の目安（円）</label><input class="input" id="newRuleEst" type="number" value="200" min="10" /></div>
+      </div>
+      <button class="btn btn-black" id="saveNewRuleBtn" style="margin-top:14px;">登録する</button>
+    </div>
+  </main>
+
+  <main id="view-report" class="view">
+    <h1 class="page-title">週のレポート</h1>
+    <div class="period-nav">
+      <button class="icon-btn" id="repPrevBtn">‹</button>
+      <div class="period-label" id="repRangeLabel">12/7(月)〜12/13(日)</div>
+      <button class="icon-btn" id="repNextBtn">›</button>
+    </div>
+    <div class="week-grid" id="repWeekGrid" style="margin-bottom:14px;"></div>
+    <div class="card"><div class="rep-title">買い物の特徴</div><ul class="rep-list" id="repFeatures"></ul></div>
+    <div class="card"><div class="rep-title">良かった点</div><ul class="rep-list" id="repGood"></ul></div>
+    <div class="card"><div class="rep-title">よりよい選択肢</div><ul class="rep-list" id="repBetter"></ul></div>
+    <div class="card"><div class="rep-title">衝動買いしやすかった状況</div><ul class="rep-list" id="repTriggers"></ul></div>
+    <div class="card">
+      <div style="font-size:15px;font-weight:900;margin-bottom:6px;">レポートの材料</div>
+      <div style="font-size:13px;font-weight:700;margin-bottom:2px;" id="matTimelineCount">生活タイムライン 6件</div>
+      <div style="font-size:13px;color:var(--muted);font-weight:700;margin-bottom:12px;" id="matGcalStatus">Googleカレンダーは未連携</div>
+      <div style="display:grid;gap:10px;">
+        <button class="btn" id="openTimelineViewBtn">生活タイムラインを編集</button>
+        <button class="btn" id="openGcalSheetBtn">Googleカレンダーを連携する</button>
+      </div>
+    </div>
+  </main>
+
+  <main id="view-timeline" class="view">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <h1 class="page-title" style="margin:0;">生活タイムライン</h1>
+      <button class="btn btn-sm" id="backToReportBtn">← レポートへ</button>
+    </div>
+    <p class="sub-note" style="margin:0 0 12px;">どんな場面で買いすぎるかを、週レポートで調べる材料になります。</p>
+    <div class="day-tabs" id="tlDayTabs"></div>
+    <div class="tl-bar-wrap"><div class="tl-bar" id="tl24Bar"></div><div class="tl-scale"><span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>24時</span></div></div>
+    <div class="list-box" id="tlSlotList" style="margin-bottom:14px;"></div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:900;margin-bottom:10px;">予定を追加</div>
+      <div class="chips" id="tlPresetChips">
+        <button type="button" class="chip" data-t="起床" data-s="06:30" data-e="07:30">起床</button>
+        <button type="button" class="chip" data-t="通学" data-s="07:30" data-e="08:30">通学</button>
+        <button type="button" class="chip" data-t="学校" data-s="08:30" data-e="15:30">学校</button>
+        <button type="button" class="chip" data-t="部活" data-s="16:00" data-e="18:00">部活</button>
+        <button type="button" class="chip" data-t="塾" data-s="19:00" data-e="21:00">塾</button>
+      </div>
+      <div class="field"><label>予定</label><input class="input" id="tlTitleInput" placeholder="例：部活" /></div>
+      <div class="grid-2">
+        <div class="field" style="margin-bottom:0;"><label>開始</label><input class="input" id="tlStartInput" type="time" value="17:00" /></div>
+        <div class="field" style="margin-bottom:0;"><label>終了</label><input class="input" id="tlEndInput" type="time" value="18:00" /></div>
+      </div>
+      <div class="day-tabs" id="tlAddDayPicker" style="margin:12px 0;"></div>
+      <button class="btn btn-black" id="addTlSlotBtn">追加する</button>
+    </div>
+    <div style="font-size:14px;font-weight:900;margin-bottom:8px;">ひな形から始める</div>
+    <div class="grid-2"><button class="btn" id="tplStudentBtn">学生</button><button class="btn" id="tplWorkerBtn">社会人</button></div>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-nav="home"><span>ホーム</span></button>
+    <button class="nav-item" data-nav="breakdown"><span>内訳</span></button>
+    <button class="nav-item cam-tab" data-nav="capture"><span>撮る</span></button>
+    <button class="nav-item" data-nav="reduce"><span>減らす</span></button>
+    <button class="nav-item" data-nav="report"><span>レポート</span></button>
+  </nav>
+</div>
+
+<div class="backdrop" id="modalBackdrop">
+  <div class="sheet">
+    <div class="sheet-head"><div class="sheet-title" id="modalTitle">設定</div><button class="icon-btn" id="closeModalBtn">✕</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const CATEGORIES = ["学び・本", "服・美容", "お菓子・飲み物", "日用品", "外食・カフェ", "趣味・娯楽", "交通"];
+  const DAYS_JP = ["日", "月", "火", "水", "木", "金", "土"];
+  const STORAGE_KEY = "gamancho_state_v1";
+  const defaultState = {
+    theme: "yellow", anchorDate: "2026-12-13", breakdownMode: "month", breakdownMonth: "2026-12",
+    selectedDayFilter: null, selectedTlDay: 1, gcalEvents: [], notifications: { weekly: true, daily: false },
+    rules: [
+      { id: "r1", name: "ペットボトル飲料", keywords: ["お茶","コーラ","天然水","ソーダ","緑茶"], category: "", limit: 3, estPrice: 150 },
+      { id: "r2", name: "コンビニのお菓子", keywords: ["チョコ","ポテト","グミ","アイス","チョコレート"], category: "", limit: 2, estPrice: 184 },
+      { id: "r3", name: "ガチャ・くじ", keywords: ["ガチャ","カプセルトイ"], category: "", limit: 1, estPrice: 400 }
+    ],
+    gamanLogs: [
+      { id: "g1", ruleId: "r1", name: "ペットボトル飲料", amount: 150, date: "2026-12-13T15:10" },
+      { id: "g2", ruleId: "r2", name: "コンビニのお菓子", amount: 180, date: "2026-12-12T16:20" },
+      { id: "g3", ruleId: "r1", name: "ペットボトル飲料", amount: 150, date: "2026-12-10T12:30" },
+      { id: "g4", ruleId: "r2", name: "コンビニのお菓子", amount: 180, date: "2026-12-08T18:10" }
+    ],
+    records: [
+      { id: "t1", shop: "駅の自販機", datetime: "2026-12-13T18:52", items: [{ name: "緑茶 525ml", price: 140, category: "お菓子・飲み物", ruleId: "", impulse: false }] },
+      { id: "t2", shop: "駅の自販機", datetime: "2026-12-13T08:05", items: [{ name: "緑茶600ml", price: 160, category: "お菓子・飲み物", ruleId: "r1", impulse: true }] },
+      { id: "t3", shop: "テストマート 中央店", datetime: "2026-12-12T17:45", items: [{ name: "チョコレート", price: 220, category: "お菓子・飲み物", ruleId: "r2", impulse: true }, { name: "グミ", price: 180, category: "お菓子・飲み物", ruleId: "r2", impulse: true }] },
+      { id: "t4", shop: "駅前自販機", datetime: "2026-12-11T16:40", items: [{ name: "コーラ 500ml", price: 150, category: "お菓子・飲み物", ruleId: "r1", impulse: true }] },
+      { id: "t5", shop: "アパレルショップ", datetime: "2026-12-11T14:20", items: [{ name: "靴下・ヘアケア", price: 1408, category: "服・美容", ruleId: "", impulse: true }] },
+      { id: "t6", shop: "ジュンク堂書店", datetime: "2026-12-09T17:15", items: [{ name: "参考書・問題集", price: 1750, category: "学び・本", ruleId: "", impulse: false }] },
+      { id: "t7", shop: "ドラッグストア", datetime: "2026-12-09T12:20", items: [{ name: "ティッシュ・洗剤", price: 498, category: "日用品", ruleId: "", impulse: false }] },
+      { id: "t8", shop: "駅ナカカフェ", datetime: "2026-12-08T16:30", items: [{ name: "カフェラテ", price: 480, category: "外食・カフェ", ruleId: "", impulse: true }] },
+      { id: "t9", shop: "ゲームコーナー", datetime: "2026-12-07T15:10", items: [{ name: "カプセルトイ", price: 400, category: "趣味・娯楽", ruleId: "r3", impulse: true }] },
+      { id: "t10", shop: "市営地下鉄", datetime: "2026-12-07T09:00", items: [{ name: "片道きっぷ", price: 230, category: "交通", ruleId: "", impulse: false }] }
+    ],
+    timeline: [
+      { id: "tl1", days: [1,2,3,4,5], start: "06:30", end: "07:30", title: "朝の支度", type: "normal" },
+      { id: "tl2", days: [1,2,3,4,5], start: "07:30", end: "08:30", title: "通学", type: "normal" },
+      { id: "tl3", days: [1,2,3,4,5], start: "08:30", end: "15:30", title: "学校", type: "normal" },
+      { id: "tl4", days: [1,2,3,4,5], start: "16:00", end: "18:00", title: "部活", type: "normal" },
+      { id: "tl5", days: [1,2,3,4,5], start: "21:00", end: "23:30", title: "趣味・自由時間", type: "normal" },
+      { id: "tl6", days: [0,1,2,3,4,5,6], start: "23:30", end: "06:30", title: "睡眠", type: "sleep" }
+    ]
+  };
+  let state = (() => {
+    try { return Object.assign({}, defaultState, JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}); }
+    catch { return JSON.parse(JSON.stringify(defaultState)); }
+  })();
+  const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+  const yen = (n) => "¥" + Math.round(n).toLocaleString("ja-JP");
+  function showToast(msg) {
+    const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(showToast._t); showToast._t = setTimeout(() => t.classList.remove("show"), 2500);
+  }
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute("data-theme", theme === "yellow" ? "" : theme);
+    document.getElementById("metaThemeColor").content = theme === "blue" ? "#1D4ED8" : theme === "mono" ? "#111111" : "#FACC15";
+    saveState();
+  }
+  applyTheme(state.theme);
+  const dateKey = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  state.anchorDate = dateKey(new Date());
+  state.selectedTlDay = new Date().getDay();
+  function get7Days(anchor) {
+    const end = new Date(anchor + "T23:59:59");
+    return Array.from({ length: 7 }, (_, i) => { const d = new Date(end); d.setDate(end.getDate() - (6 - i)); return d; });
+  }
+  function switchTab(tab) {
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    document.getElementById("view-" + tab)?.classList.add("active");
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.nav === tab || (tab === "timeline" && b.dataset.nav === "report")));
+    renderAll();
+  }
+  document.querySelectorAll(".nav-item").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.nav)));
+  function renderWeekGrid(id, anchor, interactive) {
+    const days = get7Days(anchor);
+    const el = document.getElementById(id);
+    el.innerHTML = days.map((d, idx) => {
+      const dk = dateKey(d), isToday = idx === 6;
+      const cnt = state.records.filter(r => r.datetime.startsWith(dk)).reduce((a, r) => a + r.items.filter(i => i.impulse).length, 0);
+      return `<div class="week-cell" data-dk="${dk}"><div class="week-head ${isToday?"today":""}">${isToday?"今日":DAYS_JP[d.getDay()]}</div><div class="week-body ${cnt>0?"has-impulse":""} ${interactive&&state.selectedDayFilter===dk?"selected-day":""}">${cnt>0?cnt:"✓"}</div></div>`;
+    }).join("");
+    if (interactive) el.querySelectorAll(".week-cell").forEach(c => c.addEventListener("click", () => { state.selectedDayFilter = state.selectedDayFilter === c.dataset.dk ? null : c.dataset.dk; renderHome(); }));
+  }
+  function renderHome() {
+    const days = get7Days(state.anchorDate), s = dateKey(days[0]), e = dateKey(days[6]);
+    let impYen = 0, impCnt = 0;
+    state.records.forEach(r => { const dk = r.datetime.slice(0,10); if (dk >= s && dk <= e) r.items.forEach(i => { if (i.impulse) { impYen += i.price; impCnt++; } }); });
+    document.getElementById("homeImpulseYen").textContent = yen(impYen);
+    document.getElementById("homeImpulseCount").textContent = `${impCnt}回`;
+    const prevEnd = new Date(days[0]); prevEnd.setDate(prevEnd.getDate() - 1);
+    const prevDays = get7Days(dateKey(prevEnd)), ps = dateKey(prevDays[0]), pe = dateKey(prevDays[6]);
+    let prevCnt = 0;
+    state.records.forEach(r => { const dk = r.datetime.slice(0,10); if (dk >= ps && dk <= pe) prevCnt += r.items.filter(i => i.impulse).length; });
+    document.getElementById("homeImpulseDiff").textContent = impCnt === prevCnt ? "前の7日と同じ回数" : impCnt > prevCnt ? `前の7日より${impCnt - prevCnt}回多い` : `前の7日より${prevCnt - impCnt}回少ない`;
+    renderWeekGrid("homeWeekGrid", state.anchorDate, true);
+    const mTotal = state.records.filter(r => r.datetime.startsWith(state.anchorDate.slice(0,7))).reduce((a,r)=>a+r.items.reduce((x,y)=>x+y.price,0),0);
+    document.getElementById("homeMonthTotal").textContent = yen(mTotal);
+    const g7 = state.gamanLogs.filter(g => g.date.slice(0,10) >= s && g.date.slice(0,10) <= e);
+    document.getElementById("homeGamanYen").textContent = yen(g7.reduce((a,b)=>a+b.amount,0));
+    document.getElementById("homeGamanCount").textContent = `${g7.length}回`;
+    const recs = [...state.records].sort((a,b)=>b.datetime.localeCompare(a.datetime)).filter(r => !state.selectedDayFilter || r.datetime.startsWith(state.selectedDayFilter)).slice(0,4);
+    document.getElementById("homeRecentList").innerHTML = recs.map(r => {
+      const d = new Date(r.datetime), tot = r.items.reduce((a,b)=>a+b.price,0);
+      return `<div class="rec-row"><div><div class="rec-shop">${esc(r.shop)}</div><div class="rec-meta">${d.getMonth()+1}/${d.getDate()}(${DAYS_JP[d.getDay()]}) ${esc(r.items.map(i=>i.name).join("、"))}</div></div><div class="rec-right">${r.items.some(i=>i.impulse)?`<span class="badge-impulse">衝動</span>`:""}<span class="rec-price">${yen(tot)}</span></div></div>`;
+    }).join("");
+  }
+  function renderBreakdown() {
+    const [y, m] = state.breakdownMonth.split("-");
+    document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.dataset.bmode === state.breakdownMode));
+    let filtered;
+    if (state.breakdownMode === "month") {
+      document.getElementById("bdPeriodLabel").textContent = `${y}年${Number(m)}月`;
+      filtered = state.records.filter(r => r.datetime.startsWith(state.breakdownMonth));
+    } else {
+      const days = get7Days(state.anchorDate), s7 = dateKey(days[0]), e7 = dateKey(days[6]);
+      document.getElementById("bdPeriodLabel").textContent = `${days[0].getMonth()+1}/${days[0].getDate()}〜${days[6].getMonth()+1}/${days[6].getDate()}`;
+      filtered = state.records.filter(r => { const dk = r.datetime.slice(0,10); return dk >= s7 && dk <= e7; });
+    }
+    const map = {}; let tot = 0, imp = 0;
+    filtered.forEach(r => r.items.forEach(i => { map[i.category] = (map[i.category]||0) + i.price; tot += i.price; if (i.impulse) imp += i.price; }));
+    document.getElementById("bdTotalYen").textContent = yen(tot);
+    document.getElementById("bdImpulseSummary").textContent = `このうち衝動買い ${yen(imp)} (${tot?Math.round(imp/tot*100):0}%)`;
+    const slices = Object.entries(map).sort((a,b)=>b[1]-a[1]);
+    let ang = -Math.PI/2, R = 105, paths = "", labels = "";
+    const acc = state.theme === "blue" ? "#1D4ED8" : state.theme === "mono" ? "#111111" : "#FACC15";
+    const fills = [acc, "#111111", "#6B7280", "#FEF08A", "#FFFFFF"];
+    slices.forEach(([k, v], idx) => {
+      const f = v / Math.max(1, tot), na = ang + f*Math.PI*2;
+      paths += `<path d="M0,0 L${(Math.cos(ang)*R).toFixed(1)},${(Math.sin(ang)*R).toFixed(1)} A${R},${R} 0 ${f>0.5?1:0},1 ${(Math.cos(na)*R).toFixed(1)},${(Math.sin(na)*R).toFixed(1)} Z" fill="${fills[idx%fills.length]}" stroke="#111" stroke-width="2.5"/>`;
+      const mid = (ang+na)/2, pct = Math.round(f*100);
+      if (pct >= 8) labels += `<text x="${(Math.cos(mid)*R*0.6).toFixed(1)}" y="${(Math.sin(mid)*R*0.6+4).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="900" fill="${fills[idx%fills.length]==="#111111"?"#fff":"#111"}">${pct}%</text>`;
+      ang = na;
+    });
+    document.getElementById("pieSvg").innerHTML = paths + labels;
+    document.getElementById("bdLegendList").innerHTML = slices.map(([k, v], idx) => `<div class="legend-row"><div class="legend-left"><div class="swatch-box" style="background:${fills[idx%fills.length]}"></div><div class="legend-name">${esc(k)}</div></div><div class="legend-right"><span class="legend-yen">${yen(v)}</span><span class="legend-pct">${Math.round(v/Math.max(1,tot)*100)}%</span></div></div>`).join("");
+  }
+  function renderReduce() {
+    document.getElementById("reduceRuleList").innerHTML = state.rules.map(r => `<div class="card"><div style="font-weight:900;font-size:17px;">${esc(r.name)}</div><div class="sub-note" style="margin:4px 0 12px;">週${r.limit}回まで／目安 ${yen(r.estPrice)}</div><button class="btn btn-black" data-g="${esc(r.id)}">がまんした</button></div>`).join("");
+    document.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => {
+      const r = state.rules.find(x => x.id === b.dataset.g);
+      state.gamanLogs.unshift({ id: "g"+Date.now(), ruleId: r.id, name: r.name, amount: r.estPrice, date: state.anchorDate+"T18:00" });
+      saveState(); renderAll(); showToast(`がまん記録 +${yen(r.estPrice)}`);
+    }));
+  }
+  function renderReport() {
+    const days = get7Days(state.anchorDate);
+    document.getElementById("repRangeLabel").textContent = `${days[0].getMonth()+1}/${days[0].getDate()}(${DAYS_JP[days[0].getDay()]})〜${days[6].getMonth()+1}/${days[6].getDate()}(${DAYS_JP[days[6].getDay()]})`;
+    renderWeekGrid("repWeekGrid", state.anchorDate, false);
+    document.getElementById("repFeatures").innerHTML = `<li>直近7日の衝動買いと通常買い物をタイムラインと照合中です。</li>`;
+    document.getElementById("repGood").innerHTML = `<li>がまん記録を継続できています。</li>`;
+    document.getElementById("repBetter").innerHTML = `<li>外出前に水筒や補食を用意すると衝動買いを減らせます。</li>`;
+    document.getElementById("repTriggers").innerHTML = `<li>通学・部活・帰宅時間帯の記録をチェックしましょう。</li>`;
+    document.getElementById("matTimelineCount").textContent = `生活タイムライン ${state.timeline.length}件`;
+    document.getElementById("matGcalStatus").textContent = state.gcalEvents.length ? `Googleカレンダー連携済み（${state.gcalEvents.length}件）` : "Googleカレンダーは未連携";
+  }
+  function renderTimeline() {
+    document.getElementById("tlDayTabs").innerHTML = DAYS_JP.map((d, i) => `<button class="day-tab ${state.selectedTlDay===i?"active":""}" data-tld="${i}">${d}</button>`).join("");
+    document.querySelectorAll("#tlDayTabs .day-tab").forEach(b => b.addEventListener("click", () => { state.selectedTlDay = Number(b.dataset.tld); renderTimeline(); }));
+    const slots = state.timeline.filter(s => s.days.includes(state.selectedTlDay));
+    document.getElementById("tlSlotList").innerHTML = slots.length ? slots.map(s => `<div class="tl-row"><b>${esc(s.start)}〜${esc(s.end)} ${esc(s.title)}</b></div>`).join("") : `<div class="tl-row">この曜日の予定はまだありません</div>`;
+    const bar = document.getElementById("tl24Bar");
+    bar.innerHTML = "";
+    const toMin = (t) => { const [h, mi] = String(t || "0:0").split(":").map(Number); return (h || 0) * 60 + (mi || 0); };
+    slots.forEach(sl => {
+      const a = toMin(sl.start); let b = toMin(sl.end);
+      const ranges = b > a ? [[a, b]] : [[a, 1440], [0, b]];
+      ranges.forEach(([x, y2]) => {
+        if (y2 <= x) return;
+        const seg = document.createElement("div");
+        seg.className = "tl-seg" + (sl.type === "sleep" || sl.title === "睡眠" ? " sleep" : "");
+        seg.style.left = (x / 1440 * 100) + "%";
+        seg.style.width = ((y2 - x) / 1440 * 100) + "%";
+        seg.title = `${sl.start}〜${sl.end} ${sl.title}`;
+        bar.appendChild(seg);
+      });
+    });
+    renderTlAddDayPicker();
+  }
+  document.getElementById("openTimelineViewBtn").addEventListener("click", () => switchTab("timeline"));
+  document.getElementById("backToReportBtn").addEventListener("click", () => switchTab("report"));
+  document.getElementById("openSettingsBtn").addEventListener("click", () => {
+    document.getElementById("modalTitle").textContent = "設定";
+    const body = document.getElementById("modalBody");
+    body.innerHTML = `<div style="display:grid;gap:8px;"><button class="btn" id="thY">黄色（標準）</button><button class="btn" id="thM">無彩色</button><button class="btn" id="thB">ブルー</button></div>`;
+    const notifHead = document.createElement("div");
+    notifHead.style.cssText = "font-size:15px;font-weight:900;margin:18px 0 8px;";
+    notifHead.textContent = "通知";
+    body.appendChild(notifHead);
+    if (!state.notifications) state.notifications = { weekly: true, daily: false };
+    [["weekly", "週のレポート通知"], ["daily", "毎日のリマインド通知"]].forEach(([key, label]) => {
+      const row = document.createElement("label");
+      row.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1.5px solid #E5E7EB;font-size:14px;font-weight:800;";
+      const span = document.createElement("span"); span.textContent = label;
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox"; toggle.checked = !!state.notifications[key];
+      toggle.style.cssText = "width:22px;height:22px;";
+      toggle.addEventListener("change", () => {
+        state.notifications[key] = toggle.checked; saveState();
+        showToast(toggle.checked ? `${label}をオンにしたよ` : `${label}をオフにしたよ`);
+      });
+      row.append(span, toggle); body.appendChild(row);
+    });
+    const permBtn = document.createElement("button");
+    permBtn.className = "btn"; permBtn.style.marginTop = "14px"; permBtn.textContent = "通知の許可を求める";
+    permBtn.addEventListener("click", async () => {
+      if (!("Notification" in window)) { showToast("このブラウザは通知に対応していないよ"); return; }
+      const result = await Notification.requestPermission();
+      showToast(result === "granted" ? "通知が許可されたよ" : "通知は許可されなかったよ");
+    });
+    const testBtn = document.createElement("button");
+    testBtn.className = "btn btn-black"; testBtn.style.marginTop = "8px"; testBtn.textContent = "テスト通知を送る";
+    testBtn.addEventListener("click", async () => {
+      if (!("Notification" in window)) { showToast("このブラウザは通知に対応していないよ"); return; }
+      if (Notification.permission !== "granted") {
+        const result = await Notification.requestPermission();
+        if (result !== "granted") { showToast("通知は許可されなかったよ"); return; }
+      }
+      const title = "がまん帳";
+      const options = { body: "週のレポートを確認しよう", icon: "./icon-192.png", data: { tab: "report" } };
+      try {
+        if ("serviceWorker" in navigator) {
+          const reg = await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000))
+          ]);
+          await reg.showNotification(title, options);
+        } else {
+          new Notification(title, options);
+        }
+        showToast("テスト通知を送ったよ");
+      } catch (e) {
+        try { new Notification(title, options); showToast("テスト通知を送ったよ"); }
+        catch (e2) { showToast("通知を送れなかったよ"); }
+      }
+    });
+    body.append(permBtn, testBtn);
+    document.getElementById("modalBackdrop").classList.add("open");
+    document.getElementById("thY").onclick = () => { applyTheme("yellow"); renderAll(); document.getElementById("modalBackdrop").classList.remove("open"); };
+    document.getElementById("thM").onclick = () => { applyTheme("mono"); renderAll(); document.getElementById("modalBackdrop").classList.remove("open"); };
+    document.getElementById("thB").onclick = () => { applyTheme("blue"); renderAll(); document.getElementById("modalBackdrop").classList.remove("open"); };
+  });
+  document.getElementById("closeModalBtn").addEventListener("click", () => document.getElementById("modalBackdrop").classList.remove("open"));
+  /* ---------- 共通ヘルパー ---------- */
+  const $ = (id) => document.getElementById(id);
+  const nowLocal = () => { const d = new Date(); return dateKey(d) + "T" + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  function fillSelect(sel, opts, keepValue) {
+    const cur = keepValue ? sel.value : "";
+    sel.innerHTML = "";
+    opts.forEach(o => { const op = document.createElement("option"); op.value = o.value; op.textContent = o.label; sel.appendChild(op); });
+    if (cur && opts.some(o => o.value === cur)) sel.value = cur;
+  }
+  function populateJanSelects() {
+    fillSelect($("janCat"), CATEGORIES.map(c => ({ value: c, label: c })), true);
+    fillSelect($("janRule"), [{ value: "", label: "ルールなし" }].concat(state.rules.map(r => ({ value: r.id, label: r.name }))), true);
+  }
+  function populateRuleCat() {
+    fillSelect($("newRuleCat"), [{ value: "", label: "指定しない" }].concat(CATEGORIES.map(c => ({ value: c, label: c }))), true);
+  }
+  function matchRule(name, category) {
+    return state.rules.find(r =>
+      (r.category && category && r.category === category) ||
+      (r.keywords || []).some(k => k && name && name.includes(k))
+    ) || null;
+  }
+  function ruleCount7(rule) {
+    const days = get7Days(state.anchorDate), s = dateKey(days[0]), e = dateKey(days[6]);
+    let cnt = 0;
+    state.records.forEach(r => {
+      const dk = r.datetime.slice(0, 10);
+      if (dk < s || dk > e) return;
+      r.items.forEach(i => {
+        if (i.ruleId === rule.id || (rule.keywords || []).some(k => k && i.name.includes(k)) || (rule.category && i.category === rule.category)) cnt++;
+      });
+    });
+    return cnt;
+  }
+
+  /* ---------- 撮るタブ ---------- */
+  function showCapture(which) {
+    $("cap-launcher").style.display = which === "launcher" ? "" : "none";
+    $("cap-jan").style.display = which === "jan" ? "" : "none";
+    $("cap-receipt").style.display = which === "receipt" ? "" : "none";
+  }
+  function effectiveJanRule() {
+    const sel = state.rules.find(r => r.id === $("janRule").value);
+    return sel || matchRule($("janName").value.trim(), $("janCat").value);
+  }
+  function updateJanWarn() {
+    const rule = effectiveJanRule();
+    if (!rule) {
+      $("janWarnText").textContent = "減らすルールには当てはまらない買い物です。本当に必要か、一度だけ考えてみよう。";
+      return;
+    }
+    const cnt = ruleCount7(rule);
+    const left = rule.limit - cnt;
+    $("janWarnText").textContent = left > 0
+      ? `「${rule.name}」は直近7日で${cnt}回買っています（週${rule.limit}回まで）。あと${left}回で上限です。`
+      : `「${rule.name}」は直近7日で${cnt}回買っていて、週${rule.limit}回の上限に達しています。ここはがまんのチャンス！`;
+  }
+  function openJanForm(data) {
+    populateJanSelects();
+    $("janCodeLabel").textContent = data.code ? `JAN ${data.code}` : "JAN（手入力）";
+    $("janName").value = data.name || "";
+    $("janPrice").value = data.price != null ? data.price : "";
+    $("janShop").value = data.shop || "";
+    if (data.category && CATEGORIES.includes(data.category)) $("janCat").value = data.category;
+    const rule = data.ruleId ? state.rules.find(r => r.id === data.ruleId) : matchRule(data.name || "", $("janCat").value);
+    $("janRule").value = rule ? rule.id : "";
+    showCapture("jan");
+    updateJanWarn();
+  }
+  $("janName").addEventListener("input", updateJanWarn);
+  $("janCat").addEventListener("change", updateJanWarn);
+  $("janRule").addEventListener("change", updateJanWarn);
+  $("janCancelBtn").addEventListener("click", () => showCapture("launcher"));
+  $("janSaveBtn").addEventListener("click", () => {
+    const name = $("janName").value.trim();
+    const price = Math.round(Number($("janPrice").value));
+    if (!name) { showToast("商品名を入力してね"); return; }
+    if (!Number.isFinite(price) || price <= 0) { showToast("金額を入力してね"); return; }
+    const category = $("janCat").value;
+    const rule = effectiveJanRule();
+    state.records.unshift({
+      id: "t" + Date.now(), shop: $("janShop").value.trim() || "（店舗未入力）", datetime: nowLocal(),
+      items: [{ name, price, category, ruleId: rule ? rule.id : "", impulse: !!rule }]
+    });
+    saveState(); showCapture("launcher"); renderAll(); showToast("記録を保存したよ");
+  });
+  $("janGamanWinBtn").addEventListener("click", () => {
+    const price = Math.round(Number($("janPrice").value));
+    const rule = effectiveJanRule();
+    const amount = Number.isFinite(price) && price > 0 ? price : (rule ? rule.estPrice : 0);
+    if (!amount) { showToast("金額を入力してね"); return; }
+    state.gamanLogs.unshift({
+      id: "g" + Date.now(), ruleId: rule ? rule.id : "",
+      name: $("janName").value.trim() || (rule ? rule.name : "がまん"), amount, date: nowLocal()
+    });
+    saveState(); showCapture("launcher"); renderAll(); showToast(`がまん記録 +${yen(amount)}`);
+  });
+
+  /* レシートフォーム */
+  function addRecItemRow(item) {
+    item = item || {};
+    const box = document.createElement("div");
+    box.className = "item-box rec-item-row";
+    const tag = document.createElement("div"); tag.className = "item-tag"; tag.textContent = "品目"; box.appendChild(tag);
+    const nameField = document.createElement("div"); nameField.className = "field";
+    const nameLabel = document.createElement("label"); nameLabel.textContent = "品名";
+    const nameInput = document.createElement("input"); nameInput.className = "input rec-item-name"; nameInput.value = item.name || "";
+    nameField.append(nameLabel, nameInput); box.appendChild(nameField);
+    const grid = document.createElement("div"); grid.className = "grid-2"; grid.style.marginBottom = "8px";
+    const priceField = document.createElement("div"); priceField.className = "field"; priceField.style.marginBottom = "0";
+    const priceLabel = document.createElement("label"); priceLabel.textContent = "金額（円）";
+    const priceInput = document.createElement("input"); priceInput.className = "input rec-item-price"; priceInput.type = "number"; priceInput.value = item.price != null ? item.price : "";
+    priceField.append(priceLabel, priceInput);
+    const catField = document.createElement("div"); catField.className = "field"; catField.style.marginBottom = "0";
+    const catLabel = document.createElement("label"); catLabel.textContent = "種別";
+    const catSelect = document.createElement("select"); catSelect.className = "select rec-item-cat";
+    fillSelect(catSelect, CATEGORIES.map(c => ({ value: c, label: c })), false);
+    if (item.category && CATEGORIES.includes(item.category)) catSelect.value = item.category;
+    catField.append(catLabel, catSelect);
+    grid.append(priceField, catField); box.appendChild(grid);
+    const foot = document.createElement("div");
+    foot.style.display = "flex"; foot.style.justifyContent = "space-between"; foot.style.alignItems = "center";
+    const impLabel = document.createElement("label");
+    impLabel.style.fontSize = "13px"; impLabel.style.fontWeight = "800";
+    const impCheck = document.createElement("input"); impCheck.type = "checkbox"; impCheck.className = "rec-item-impulse"; impCheck.checked = !!item.impulse;
+    impLabel.append(impCheck, document.createTextNode(" 衝動買い"));
+    const removeBtn = document.createElement("button"); removeBtn.type = "button"; removeBtn.className = "link-btn link-danger"; removeBtn.textContent = "この品目を消す";
+    removeBtn.addEventListener("click", () => { box.remove(); updateRecDiff(); });
+    foot.append(impLabel, removeBtn); box.appendChild(foot);
+    $("recItemsContainer").appendChild(box);
+    return box;
+  }
+  function collectRecItems() {
+    return Array.from(document.querySelectorAll(".rec-item-row")).map(row => ({
+      name: row.querySelector(".rec-item-name").value.trim(),
+      price: Math.round(Number(row.querySelector(".rec-item-price").value)),
+      category: row.querySelector(".rec-item-cat").value,
+      impulse: row.querySelector(".rec-item-impulse").checked
+    }));
+  }
+  function updateRecDiff() {
+    const itemsTotal = collectRecItems().reduce((a, i) => a + (Number.isFinite(i.price) ? i.price : 0), 0);
+    const paid = Math.round(Number($("recPaidTotal").value));
+    if (!Number.isFinite(paid) || $("recPaidTotal").value === "") {
+      $("recDiffNote").textContent = `品目の合計は ${yen(itemsTotal)} です。支払った合計を入力してね。`;
+      return;
+    }
+    const diff = paid - itemsTotal;
+    $("recDiffNote").textContent = diff === 0
+      ? "品目の合計とぴったり合っています。"
+      : `品目の合計との差 ${yen(diff)} は、税や値引きとして各品目に割り振ります。`;
+  }
+  function openReceiptForm(data) {
+    data = data || {};
+    $("recShop").value = data.shop || "";
+    $("recDatetime").value = data.datetime || nowLocal();
+    $("recItemsContainer").innerHTML = "";
+    const items = data.items && data.items.length ? data.items : [{}];
+    items.forEach(it => addRecItemRow(it));
+    $("recPaidTotal").value = data.paidTotal != null ? data.paidTotal : "";
+    showCapture("receipt");
+    updateRecDiff();
+  }
+  $("addRecItemBtn").addEventListener("click", () => { addRecItemRow({}); updateRecDiff(); });
+  $("recItemsContainer").addEventListener("input", updateRecDiff);
+  $("recPaidTotal").addEventListener("input", updateRecDiff);
+  $("recCancelBtn").addEventListener("click", () => showCapture("launcher"));
+  $("recSaveBtn").addEventListener("click", () => {
+    const shop = $("recShop").value.trim();
+    if (!shop) { showToast("店舗を入力してね"); return; }
+    const items = collectRecItems().filter(i => i.name && Number.isFinite(i.price) && i.price > 0);
+    if (!items.length) { showToast("品目を1つ以上入力してね"); return; }
+    state.records.unshift({
+      id: "t" + Date.now(), shop, datetime: $("recDatetime").value || nowLocal(),
+      items: items.map(i => {
+        const rule = matchRule(i.name, i.category);
+        return { name: i.name, price: i.price, category: i.category, ruleId: rule ? rule.id : "", impulse: i.impulse || !!rule };
+      })
+    });
+    saveState(); showCapture("launcher"); renderAll(); showToast("記録を保存したよ");
+  });
+
+  /* カメラ・ファイル読取 */
+  let captureMode = "receipt";
+  let ocrToken = 0;
+  $("btnTakeReceipt").addEventListener("click", () => { captureMode = "receipt"; $("cameraInput").click(); });
+  $("btnTakeJan").addEventListener("click", () => { captureMode = "jan"; $("cameraInput").click(); });
+  async function detectJanCode(file) {
+    if (!("BarcodeDetector" in window)) throw new Error("unsupported");
+    let formats = ["ean_13", "ean_8", "upc_a"];
+    if (typeof BarcodeDetector.getSupportedFormats === "function") {
+      const supported = await BarcodeDetector.getSupportedFormats();
+      formats = formats.filter(f => supported.includes(f));
+      if (!formats.length) throw new Error("unsupported");
+    }
+    const detector = new BarcodeDetector({ formats });
+    const bitmap = await createImageBitmap(file);
+    try {
+      const codes = await detector.detect(bitmap);
+      if (codes.length && codes[0].rawValue) return codes[0].rawValue;
+      throw new Error("not-found");
+    } finally { if (bitmap.close) bitmap.close(); }
+  }
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      const timer = setTimeout(() => reject(new Error("timeout")), 30000);
+      script.onload = () => { clearTimeout(timer); window.Tesseract ? resolve(window.Tesseract) : reject(new Error("load")); };
+      script.onerror = () => { clearTimeout(timer); reject(new Error("load")); };
+      document.head.appendChild(script);
+    });
+  }
+  function parseReceiptText(text) {
+    const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const result = { shop: "", datetime: "", items: [], paidTotal: null };
+    const num = (str) => { const m = String(str).replace(/,/g, "").match(/\d+/g); return m ? Number(m[m.length - 1]) : null; };
+    for (const line of lines) {
+      if (!result.shop && line.length >= 2 && !/^\d/.test(line) && !/(合計|小計|領収|レシート)/.test(line)) result.shop = line.slice(0, 40);
+      const dm = line.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[^\d]+(\d{1,2}):(\d{2}))?/);
+      if (dm && !result.datetime) {
+        result.datetime = `${dm[1]}-${String(dm[2]).padStart(2, "0")}-${String(dm[3]).padStart(2, "0")}T${String(dm[4] || 12).padStart(2, "0")}:${dm[5] || "00"}`;
+      }
+      if (/(合計|お会計|総額|TOTAL)/i.test(line)) { const v = num(line); if (v) result.paidTotal = v; }
+    }
+    for (const line of lines) {
+      if (/(合計|小計|税|お釣|現金|クレジット|ポイント|領収|電話|TEL|住所|日時|値引|割引)/i.test(line)) continue;
+      if (/^\d{4}[\/\-]/.test(line)) continue;
+      const m = line.match(/^(.*?)[\s　]*[¥￥]?\s*([0-9][0-9,]*)\s*円?\s*$/);
+      if (!m) continue;
+      const name = m[1].replace(/^[*＊・\s]+/, "").trim();
+      const price = Number(m[2].replace(/,/g, ""));
+      if (name.length >= 1 && !/^\d+$/.test(name) && price >= 10 && price < 100000 && result.items.length < 20) {
+        result.items.push({ name: name.slice(0, 40), price, category: CATEGORIES[2], impulse: !!matchRule(name, "") });
+      }
+    }
+    if (result.paidTotal == null && result.items.length) result.paidTotal = result.items.reduce((a, i) => a + i.price, 0);
+    return result;
+  }
+  $("cameraInput").addEventListener("change", async () => {
+    const file = $("cameraInput").files && $("cameraInput").files[0];
+    $("cameraInput").value = "";
+    if (!file) return;
+    if (captureMode === "jan") {
+      try {
+        const code = await detectJanCode(file);
+        openJanForm({ code });
+        showToast("バーコードを読み取ったよ");
+      } catch (e) {
+        openJanForm({});
+        showToast("バーコードを読み取れなかったので手入力してね");
+      }
+      return;
+    }
+    const token = ++ocrToken;
+    openReceiptForm({});
+    showToast("レシートを読み取り中…そのまま手入力もできるよ");
+    try {
+      const Tesseract = await loadTesseract();
+      const { data } = await Tesseract.recognize(file, "jpn+eng");
+      if (token !== ocrToken) return;
+      const parsed = parseReceiptText(data && data.text);
+      if (parsed.shop) $("recShop").value = parsed.shop;
+      if (parsed.datetime) $("recDatetime").value = parsed.datetime;
+      if (parsed.items.length) {
+        $("recItemsContainer").innerHTML = "";
+        parsed.items.forEach(it => addRecItemRow(it));
+      }
+      if (parsed.paidTotal != null) $("recPaidTotal").value = parsed.paidTotal;
+      updateRecDiff();
+      showToast(parsed.items.length ? "読み取ったよ。内容を確認してね" : "品目を読み取れなかったので手入力してね");
+    } catch (e) {
+      if (token === ocrToken) showToast("自動読み取りできなかったので手入力してね");
+    }
+  });
+  $("demoJanBtn").addEventListener("click", () => {
+    openJanForm({ code: "4901234567894", name: "緑茶 525ml", price: 140, shop: "駅の自販機", category: "お菓子・飲み物" });
+  });
+  $("demoReceiptBtn").addEventListener("click", () => {
+    openReceiptForm({
+      shop: "テストマート 中央店", datetime: nowLocal(), paidTotal: 598,
+      items: [
+        { name: "チョコレート", price: 220, category: "お菓子・飲み物", impulse: true },
+        { name: "グミ", price: 180, category: "お菓子・飲み物", impulse: true },
+        { name: "牛乳 1L", price: 198, category: "日用品", impulse: false }
+      ]
+    });
+  });
+
+  /* ---------- 減らすタブ ---------- */
+  document.querySelectorAll("#presetRuleChips .chip").forEach(chip => {
+    chip.addEventListener("click", () => {
+      $("newRuleName").value = chip.dataset.name || "";
+      $("newRuleKw").value = chip.dataset.kw || "";
+      populateRuleCat();
+      if (chip.dataset.cat && CATEGORIES.includes(chip.dataset.cat)) $("newRuleCat").value = chip.dataset.cat;
+      $("newRuleLimit").value = chip.dataset.lim || 2;
+      $("newRuleEst").value = chip.dataset.est || 200;
+    });
+  });
+  $("saveNewRuleBtn").addEventListener("click", () => {
+    const name = $("newRuleName").value.trim();
+    const limit = Math.round(Number($("newRuleLimit").value));
+    const estPrice = Math.round(Number($("newRuleEst").value));
+    if (!name) { showToast("名前を入力してね"); return; }
+    if (!Number.isFinite(limit) || limit < 1) { showToast("週の回数は1回以上にしてね"); return; }
+    if (!Number.isFinite(estPrice) || estPrice < 0) { showToast("金額の目安を入力してね"); return; }
+    state.rules.push({
+      id: "r" + Date.now(), name,
+      keywords: $("newRuleKw").value.split(/[,、]/).map(k => k.trim()).filter(Boolean),
+      category: $("newRuleCat").value, limit, estPrice
+    });
+    saveState();
+    $("newRuleName").value = ""; $("newRuleKw").value = "";
+    populateJanSelects(); renderAll(); showToast("ルールを登録したよ");
+  });
+
+  /* ---------- 内訳・レポートの期間操作 ---------- */
+  document.querySelectorAll(".seg-btn").forEach(b => b.addEventListener("click", () => {
+    state.breakdownMode = b.dataset.bmode; saveState(); renderBreakdown();
+  }));
+  function shiftBreakdownMonth(delta) {
+    const [y, m] = state.breakdownMonth.split("-").map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    state.breakdownMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    saveState(); renderBreakdown();
+  }
+  $("bdPrevBtn").addEventListener("click", () => shiftBreakdownMonth(-1));
+  $("bdNextBtn").addEventListener("click", () => shiftBreakdownMonth(1));
+  $("openAllRecordsBtn").addEventListener("click", () => switchTab("breakdown"));
+  function shiftAnchorDays(delta) {
+    const d = new Date(state.anchorDate + "T12:00:00");
+    d.setDate(d.getDate() + delta);
+    state.anchorDate = dateKey(d); saveState(); renderAll();
+  }
+  $("repPrevBtn").addEventListener("click", () => shiftAnchorDays(-7));
+  $("repNextBtn").addEventListener("click", () => shiftAnchorDays(7));
+
+  /* ---------- 生活タイムライン ---------- */
+  const tlAddDays = new Set([1, 2, 3, 4, 5]);
+  function renderTlAddDayPicker() {
+    const picker = $("tlAddDayPicker");
+    if (!picker) return;
+    picker.innerHTML = "";
+    DAYS_JP.forEach((d, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "day-tab" + (tlAddDays.has(i) ? " active" : ""); b.textContent = d;
+      b.addEventListener("click", () => {
+        if (tlAddDays.has(i)) tlAddDays.delete(i); else tlAddDays.add(i);
+        b.classList.toggle("active", tlAddDays.has(i));
+      });
+      picker.appendChild(b);
+    });
+  }
+  document.querySelectorAll("#tlPresetChips .chip").forEach(chip => {
+    chip.addEventListener("click", () => {
+      $("tlTitleInput").value = chip.dataset.t || "";
+      $("tlStartInput").value = chip.dataset.s || "";
+      $("tlEndInput").value = chip.dataset.e || "";
+    });
+  });
+  $("addTlSlotBtn").addEventListener("click", () => {
+    const title = $("tlTitleInput").value.trim();
+    const start = $("tlStartInput").value, end = $("tlEndInput").value;
+    if (!title) { showToast("予定を入力してね"); return; }
+    if (!start || !end) { showToast("開始と終了を入力してね"); return; }
+    if (!tlAddDays.size) { showToast("曜日を1つ以上選んでね"); return; }
+    state.timeline.push({ id: "tl" + Date.now(), days: Array.from(tlAddDays).sort((a, b) => a - b), start, end, title, type: title === "睡眠" ? "sleep" : "normal" });
+    saveState(); $("tlTitleInput").value = ""; renderAll(); showToast("予定を追加したよ");
+  });
+  function applyTimelineTemplate(slots, label) {
+    state.timeline = slots.map((s, i) => Object.assign({ id: "tl" + Date.now() + "_" + i }, s));
+    saveState(); renderAll(); showToast(`${label}のひな形を適用したよ`);
+  }
+  $("tplStudentBtn").addEventListener("click", () => applyTimelineTemplate([
+    { days: [1,2,3,4,5], start: "06:30", end: "07:30", title: "朝の支度", type: "normal" },
+    { days: [1,2,3,4,5], start: "07:30", end: "08:30", title: "通学", type: "normal" },
+    { days: [1,2,3,4,5], start: "08:30", end: "15:30", title: "学校", type: "normal" },
+    { days: [1,2,3,4,5], start: "16:00", end: "18:00", title: "部活", type: "normal" },
+    { days: [1,2,3,4,5], start: "19:00", end: "21:00", title: "塾・勉強", type: "normal" },
+    { days: [1,2,3,4,5], start: "21:00", end: "23:30", title: "趣味・自由時間", type: "normal" },
+    { days: [0,1,2,3,4,5,6], start: "23:30", end: "06:30", title: "睡眠", type: "sleep" }
+  ], "学生"));
+  $("tplWorkerBtn").addEventListener("click", () => applyTimelineTemplate([
+    { days: [1,2,3,4,5], start: "06:30", end: "07:30", title: "朝の支度", type: "normal" },
+    { days: [1,2,3,4,5], start: "07:30", end: "08:30", title: "通勤", type: "normal" },
+    { days: [1,2,3,4,5], start: "09:00", end: "18:00", title: "仕事", type: "normal" },
+    { days: [1,2,3,4,5], start: "18:00", end: "19:00", title: "帰宅", type: "normal" },
+    { days: [1,2,3,4,5], start: "21:00", end: "23:30", title: "趣味・自由時間", type: "normal" },
+    { days: [0,1,2,3,4,5,6], start: "23:30", end: "06:30", title: "睡眠", type: "sleep" }
+  ], "社会人"));
+
+  /* ---------- Googleカレンダー .ics 連携 ---------- */
+  function parseIcs(text) {
+    const unfolded = String(text || "").replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "");
+    const events = [];
+    const blocks = unfolded.split(/BEGIN:VEVENT/i).slice(1);
+    const unescapeIcs = (v) => v.replace(/\\n/gi, " ").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\").trim();
+    blocks.forEach(block => {
+      const body = block.split(/END:VEVENT/i)[0];
+      let title = "", start = "";
+      body.split(/\r?\n/).forEach(line => {
+        const idx = line.indexOf(":");
+        if (idx < 0) return;
+        const key = line.slice(0, idx).split(";")[0].toUpperCase();
+        const value = line.slice(idx + 1).trim();
+        if (key === "SUMMARY") title = unescapeIcs(value);
+        if (key === "DTSTART") {
+          const m = value.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?)?/);
+          start = m ? `${m[1]}-${m[2]}-${m[3]}` + (m[4] ? `T${m[4]}:${m[5]}` : "") : value;
+        }
+      });
+      if (title || start) events.push({ title: title || "（無題）", start });
+    });
+    return events;
+  }
+  $("openGcalSheetBtn").addEventListener("click", () => {
+    $("modalTitle").textContent = "Googleカレンダー連携";
+    const body = $("modalBody");
+    body.innerHTML = "";
+    const note = document.createElement("p");
+    note.style.fontSize = "13px"; note.style.fontWeight = "600"; note.style.margin = "0 0 12px";
+    note.textContent = "Googleカレンダーから書き出した .ics ファイルを選ぶと、予定を取り込んでレポートの材料にします。";
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = ".ics,text/calendar"; input.className = "input";
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const events = parseIcs(await file.text());
+        if (!events.length) { showToast("予定が見つからなかったよ"); return; }
+        state.gcalEvents = events;
+        saveState(); renderAll();
+        $("modalBackdrop").classList.remove("open");
+        showToast(`カレンダーの予定を${events.length}件取り込んだよ`);
+      } catch (e) { showToast("ファイルを読み取れなかったよ"); }
+    });
+    body.append(note, input);
+    $("modalBackdrop").classList.add("open");
+  });
+
+  function renderAll() { renderHome(); renderBreakdown(); renderReduce(); renderReport(); renderTimeline(); }
+  populateJanSelects();
+  populateRuleCat();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      const data = event.data || {};
+      if (data.type === "OPEN_TAB" && ["home","breakdown","capture","reduce","report","timeline"].includes(data.tab)) switchTab(data.tab);
+    });
+  }
+  renderAll();
+  const tabParam = new URLSearchParams(location.search).get("tab");
+  if (tabParam && ["home","breakdown","capture","reduce","report","timeline"].includes(tabParam)) switchTab(tabParam);
+})();
+</script>
+</body>
+</html>
