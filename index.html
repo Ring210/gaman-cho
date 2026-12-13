@@ -144,6 +144,12 @@
     }
     .seg-btn:first-child { border-right: var(--bw) solid var(--border); }
     .seg-btn.active { background: var(--accent); color: var(--accent-ink); }
+    .home-seg-toggle { grid-template-columns: repeat(3, 1fr); }
+    .home-seg-toggle .seg-btn:not(:last-child) { border-right: var(--bw) solid var(--border); }
+    .balance-positive { color: #15803D; }
+    .balance-negative { color: var(--danger); }
+    .income-price { color: #15803D; }
+    .income-delete-btn { margin-left: 2px; }
     .period-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
     .period-label { font-size: 15px; font-weight: 900; }
     .legend-row {
@@ -375,6 +381,59 @@
   </header>
 
   <main id="view-home" class="view">
+    <div class="seg-toggle home-seg-toggle" role="tablist" aria-label="ホーム表示切替">
+      <button class="seg-btn home-mode-btn active" type="button" data-home-mode="balance">収支</button>
+      <button class="seg-btn home-mode-btn" type="button" data-home-mode="expense">支出</button>
+      <button class="seg-btn home-mode-btn" type="button" data-home-mode="income">収入</button>
+    </div>
+
+    <section id="homeBalanceView">
+      <div class="card card-shadow">
+        <div class="hero-label">今月の収支</div>
+        <div class="hero-amount" id="homeBalanceAmount">¥0</div>
+        <div class="hero-sub"><span class="hero-diff">収入から支出を引いた金額です</span></div>
+      </div>
+      <div class="grid-2">
+        <div class="card" style="margin-bottom:0;"><div class="stat-title">今月の収入</div><div class="stat-val income-price" id="homeBalanceIncomeTotal">¥0</div></div>
+        <div class="card" style="margin-bottom:0;"><div class="stat-title">今月の支出</div><div class="stat-val" id="homeBalanceExpenseTotal">¥0</div></div>
+      </div>
+      <button class="btn btn-accent add-income-btn" type="button" style="margin-bottom:16px;">収入を追加</button>
+      <div class="sec-head"><div class="sec-title">最近の動き</div></div>
+      <div class="list-box" id="homeBalanceList"></div>
+    </section>
+
+    <section id="homeIncomeView" hidden>
+      <div class="card card-shadow">
+        <div class="hero-label">今月の収入</div>
+        <div class="hero-amount income-price" id="homeIncomeMonthTotal">¥0</div>
+        <div class="hero-sub"><span class="hero-diff">お小遣いなどが入ったら記録しよう</span></div>
+      </div>
+      <button class="btn btn-accent add-income-btn" type="button" style="margin-bottom:16px;">収入を追加</button>
+      <div class="sec-head"><div class="sec-title">収入の記録</div></div>
+      <div class="list-box" id="homeIncomeList"></div>
+    </section>
+
+    <section class="card card-shadow" id="incomeFormPanel" hidden>
+      <div style="font-size:18px;font-weight:900;margin-bottom:12px;">収入を追加</div>
+      <div class="field"><label for="incomeAmount">金額（円）</label><input class="input" id="incomeAmount" type="number" inputmode="numeric" min="1" step="1" placeholder="例：3000" /></div>
+      <div class="field"><label for="incomeLabel">種類</label>
+        <select class="select" id="incomeLabel">
+          <option value="お小遣い">お小遣い</option>
+          <option value="お年玉">お年玉</option>
+          <option value="バイト">バイト</option>
+          <option value="お手伝い">お手伝い</option>
+          <option value="その他">その他</option>
+        </select>
+      </div>
+      <div class="field"><label for="incomeMemo">メモ（任意）</label><input class="input" id="incomeMemo" type="text" maxlength="80" placeholder="例：12月分" /></div>
+      <div class="field"><label for="incomeDatetime">日時</label><input class="input" id="incomeDatetime" type="datetime-local" /></div>
+      <div class="grid-2" style="margin-bottom:0;">
+        <button class="btn" id="incomeCancelBtn" type="button">キャンセル</button>
+        <button class="btn btn-black" id="incomeSaveBtn" type="button">保存する</button>
+      </div>
+    </section>
+
+    <section id="homeExpenseView" hidden>
     <div class="card card-shadow">
       <div class="hero-label">直近7日の衝動買い</div>
       <div class="hero-amount" id="homeImpulseYen">¥0</div>
@@ -391,6 +450,7 @@
     </div>
     <div class="sec-head"><div class="sec-title">最近の記録</div><button class="link-btn" id="openAllRecordsBtn">すべて見る</button></div>
     <div class="list-box" id="homeRecentList"></div>
+    </section>
   </main>
 
   <main id="view-breakdown" class="view">
@@ -618,6 +678,12 @@
   const SHOP_TYPES = ["コンビニ", "スーパー", "ドラッグストア", "書店", "自販機", "飲食店", "100円ショップ", "ホームセンター", "パン屋", "衣料品店", "駅・交通", "売店", "その他"];
   const DAYS_JP = ["日", "月", "火", "水", "木", "金", "土"];
   const STORAGE_KEY = "gamancho_state_v1";
+  // リリースごとに必ず更新する（設定画面に表示されるアプリの最終更新日時）
+  const APP_VERSION = "v1.7.0";
+  const APP_UPDATED_AT = "2026-12-13 23:30";
+  const INCOME_LABELS = ["お小遣い", "お年玉", "バイト", "お手伝い", "その他"];
+  let swRegistration = null;
+  let homeMode = "balance";
   const _now = new Date();
   const _todayKey = `${_now.getFullYear()}-${String(_now.getMonth()+1).padStart(2,"0")}-${String(_now.getDate()).padStart(2,"0")}`;
   const defaultState = {
@@ -627,6 +693,7 @@
     janCache: {}, apiKeys: { yahoo: "", rakuten: "", proxy: "" }, favoriteShops: [],
     gamanLogs: [],
     records: [],
+    incomes: [],
     timeline: []
   };
   let state = (() => {
@@ -663,6 +730,25 @@
         cleanedShops.push({ name, type: SHOP_TYPES.includes(entry.type) ? entry.type : "その他" });
       });
       if (JSON.stringify(cleanedShops) !== JSON.stringify(state.favoriteShops)) { state.favoriteShops = cleanedShops; changed = true; }
+    }
+    if (!Array.isArray(state.incomes)) { state.incomes = []; changed = true; }
+    else {
+      const seenIncomeIds = new Set();
+      const cleanedIncomes = [];
+      state.incomes.forEach((entry, index) => {
+        if (!entry || typeof entry !== "object") return;
+        const amount = Math.round(Number(entry.amount));
+        if (!Number.isFinite(amount) || amount <= 0) return;
+        const datetime = typeof entry.datetime === "string" ? entry.datetime : "";
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(datetime) || Number.isNaN(new Date(datetime).getTime())) return;
+        let id = typeof entry.id === "string" && entry.id ? entry.id : `income-migrated-${index}-${datetime}`;
+        while (seenIncomeIds.has(id)) id += "-x";
+        seenIncomeIds.add(id);
+        const label = typeof entry.label === "string" && entry.label.trim() ? entry.label.trim().slice(0, 40) : "その他";
+        const memo = typeof entry.memo === "string" ? entry.memo.trim().slice(0, 80) : "";
+        cleanedIncomes.push({ id, amount, label, datetime, memo });
+      });
+      if (JSON.stringify(cleanedIncomes) !== JSON.stringify(state.incomes)) { state.incomes = cleanedIncomes; changed = true; }
     }
     if (!/^\d{4}-\d{2}$/.test(state.breakdownMonth || "")) { state.breakdownMonth = _todayKey.slice(0, 7); changed = true; }
     if (changed) saveState();
@@ -705,7 +791,69 @@
     }).join("");
     if (interactive) el.querySelectorAll(".week-cell").forEach(c => c.addEventListener("click", () => { state.selectedDayFilter = state.selectedDayFilter === c.dataset.dk ? null : c.dataset.dk; renderHome(); }));
   }
+
+  const signedYen = (n) => (n < 0 ? "-" : "+") + yen(Math.abs(n));
+  function homeDateLabel(datetime) {
+    const d = new Date(datetime);
+    if (Number.isNaN(d.getTime())) return "";
+    return `${d.getMonth()+1}/${d.getDate()}(${DAYS_JP[d.getDay()]}) ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+  }
+  function expenseRecordRow(r) {
+    const d = new Date(r.datetime), tot = r.items.reduce((a,b)=>a+b.price,0);
+    return `<div class="rec-row"><div><div class="rec-shop">${esc(r.shop)}${r.shopType ? `<span class="shop-type-chip">${esc(r.shopType)}</span>` : ""}</div><div class="rec-meta">${d.getMonth()+1}/${d.getDate()}(${DAYS_JP[d.getDay()]}) ${esc(r.items.map(i=>i.name).join("、"))}</div></div><div class="rec-right">${r.items.some(i=>i.impulse)?`<span class="badge-impulse">衝動</span>`:""}<span class="rec-price">${yen(tot)}</span></div></div>`;
+  }
+  function incomeRow(entry, withDelete) {
+    const memo = entry.memo ? `・${esc(entry.memo)}` : "";
+    return `<div class="rec-row"><div><div class="rec-shop">${esc(entry.label)}<span class="shop-type-chip">収入</span></div><div class="rec-meta">${esc(homeDateLabel(entry.datetime))}${memo}</div></div><div class="rec-right"><span class="rec-price income-price">+${yen(entry.amount)}</span>${withDelete ? `<button class="link-btn link-danger income-delete-btn" type="button" data-income-delete="${esc(entry.id)}">削除</button>` : ""}</div></div>`;
+  }
+  function renderHomeBalanceAndIncome(monthKey, expenseMonthTotal) {
+    const incomes = Array.isArray(state.incomes) ? state.incomes : [];
+    const incomeMonthTotal = incomes
+      .filter(entry => String(entry.datetime || "").startsWith(monthKey))
+      .reduce((sum, entry) => sum + entry.amount, 0);
+    const balance = incomeMonthTotal - expenseMonthTotal;
+    const balanceEl = document.getElementById("homeBalanceAmount");
+    balanceEl.textContent = signedYen(balance);
+    balanceEl.classList.toggle("balance-positive", balance > 0);
+    balanceEl.classList.toggle("balance-negative", balance < 0);
+    document.getElementById("homeBalanceIncomeTotal").textContent = yen(incomeMonthTotal);
+    document.getElementById("homeBalanceExpenseTotal").textContent = yen(expenseMonthTotal);
+    document.getElementById("homeIncomeMonthTotal").textContent = yen(incomeMonthTotal);
+
+    const movements = [
+      ...state.records.map(record => ({ kind: "expense", datetime: record.datetime, record })),
+      ...incomes.map(entry => ({ kind: "income", datetime: entry.datetime, entry }))
+    ].sort((a,b) => String(b.datetime).localeCompare(String(a.datetime))).slice(0, 10);
+    document.getElementById("homeBalanceList").innerHTML = movements.length
+      ? movements.map(m => m.kind === "income" ? incomeRow(m.entry, false) : expenseRecordRow(m.record)).join("")
+      : `<div class="empty-state"><div class="empty-title">まだ収支の記録がありません</div><div class="empty-note">お小遣いが入ったら「収入を追加」から記録しよう。買い物は「撮る」タブから記録できます。</div></div>`;
+
+    const sortedIncomes = [...incomes].sort((a,b) => String(b.datetime).localeCompare(String(a.datetime)));
+    const incomeList = document.getElementById("homeIncomeList");
+    incomeList.innerHTML = sortedIncomes.length
+      ? sortedIncomes.map(entry => incomeRow(entry, true)).join("")
+      : `<div class="empty-state"><div class="empty-title">まだ収入の記録がありません</div><div class="empty-note">お小遣いが入ったら記録しよう</div></div>`;
+    incomeList.querySelectorAll("[data-income-delete]").forEach(btn => btn.addEventListener("click", () => {
+      state.incomes = (state.incomes || []).filter(entry => entry.id !== btn.dataset.incomeDelete);
+      saveState(); renderAll(); showToast("収入の記録を削除したよ");
+    }));
+  }
+  function setHomeMode(mode) {
+    homeMode = ["balance", "expense", "income"].includes(mode) ? mode : "balance";
+    document.querySelectorAll(".home-mode-btn").forEach(btn => {
+      const active = btn.dataset.homeMode === homeMode;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.getElementById("homeBalanceView").hidden = homeMode !== "balance";
+    document.getElementById("homeExpenseView").hidden = homeMode !== "expense";
+    document.getElementById("homeIncomeView").hidden = homeMode !== "income";
+  }
   function renderHome() {
+    setHomeMode(homeMode);
+    const monthKey = state.anchorDate.slice(0, 7);
+    const expenseMonthTotal = state.records.filter(r => r.datetime.startsWith(monthKey)).reduce((a,r)=>a+r.items.reduce((x,y)=>x+y.price,0),0);
+    renderHomeBalanceAndIncome(monthKey, expenseMonthTotal);
     const days = get7Days(state.anchorDate), s = dateKey(days[0]), e = dateKey(days[6]);
     let impYen = 0, impCnt = 0;
     state.records.forEach(r => { const dk = r.datetime.slice(0,10); if (dk >= s && dk <= e) r.items.forEach(i => { if (i.impulse) { impYen += i.price; impCnt++; } }); });
@@ -717,7 +865,7 @@
     state.records.forEach(r => { const dk = r.datetime.slice(0,10); if (dk >= ps && dk <= pe) prevCnt += r.items.filter(i => i.impulse).length; });
     document.getElementById("homeImpulseDiff").textContent = (impCnt === 0 && prevCnt === 0) ? "衝動買いの記録はまだありません" : impCnt === prevCnt ? "前の7日と同じ回数" : impCnt > prevCnt ? `前の7日より${impCnt - prevCnt}回多い` : `前の7日より${prevCnt - impCnt}回少ない`;
     renderWeekGrid("homeWeekGrid", state.anchorDate, true);
-    const mTotal = state.records.filter(r => r.datetime.startsWith(state.anchorDate.slice(0,7))).reduce((a,r)=>a+r.items.reduce((x,y)=>x+y.price,0),0);
+    const mTotal = expenseMonthTotal;
     document.getElementById("homeMonthTotal").textContent = yen(mTotal);
     const g7 = state.gamanLogs.filter(g => g.date.slice(0,10) >= s && g.date.slice(0,10) <= e);
     document.getElementById("homeGamanYen").textContent = yen(g7.reduce((a,b)=>a+b.amount,0));
@@ -729,14 +877,55 @@
         : `<div class="empty-state"><div class="empty-title">まだ記録がありません</div><div class="empty-note">「撮る」タブからレシートやバーコードを読み取ると、ここに記録が並びます。</div></div>`;
       return;
     }
-    document.getElementById("homeRecentList").innerHTML = recs.map(r => {
-      const d = new Date(r.datetime), tot = r.items.reduce((a,b)=>a+b.price,0);
-      return `<div class="rec-row"><div><div class="rec-shop">${esc(r.shop)}${r.shopType ? `<span class="shop-type-chip">${esc(r.shopType)}</span>` : ""}</div><div class="rec-meta">${d.getMonth()+1}/${d.getDate()}(${DAYS_JP[d.getDay()]}) ${esc(r.items.map(i=>i.name).join("、"))}</div></div><div class="rec-right">${r.items.some(i=>i.impulse)?`<span class="badge-impulse">衝動</span>`:""}<span class="rec-price">${yen(tot)}</span></div></div>`;
-    }).join("");
+    document.getElementById("homeRecentList").innerHTML = recs.map(expenseRecordRow).join("");
   }
+
+  document.querySelectorAll(".home-mode-btn").forEach(btn => btn.addEventListener("click", () => {
+    setHomeMode(btn.dataset.homeMode);
+    renderHome();
+  }));
+  function openIncomeForm() {
+    const panel = document.getElementById("incomeFormPanel");
+    panel.hidden = false;
+    if (!document.getElementById("incomeDatetime").value) {
+      const d = new Date();
+      document.getElementById("incomeDatetime").value = dateKey(d) + "T" + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+    }
+    panel.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("incomeAmount").focus();
+  }
+  document.querySelectorAll(".add-income-btn").forEach(btn => btn.addEventListener("click", openIncomeForm));
+  document.getElementById("incomeCancelBtn").addEventListener("click", () => {
+    document.getElementById("incomeFormPanel").hidden = true;
+  });
+  document.getElementById("incomeSaveBtn").addEventListener("click", () => {
+    const amountInput = document.getElementById("incomeAmount");
+    const amount = Math.round(Number(amountInput.value));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showToast("金額を1円以上で入力してね");
+      amountInput.focus();
+      return;
+    }
+    const labelSelect = document.getElementById("incomeLabel");
+    const label = INCOME_LABELS.includes(labelSelect.value) ? labelSelect.value : "その他";
+    const memo = document.getElementById("incomeMemo").value.trim().slice(0, 80);
+    let datetime = document.getElementById("incomeDatetime").value;
+    if (!datetime || Number.isNaN(new Date(datetime).getTime())) {
+      const d = new Date();
+      datetime = dateKey(d) + "T" + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+    }
+    if (!Array.isArray(state.incomes)) state.incomes = [];
+    state.incomes.unshift({ id: "income-" + Date.now(), amount, label, datetime, memo });
+    saveState();
+    amountInput.value = "";
+    document.getElementById("incomeMemo").value = "";
+    document.getElementById("incomeFormPanel").hidden = true;
+    renderAll();
+    showToast(`収入 ${yen(amount)} を記録したよ`);
+  });
   function renderBreakdown() {
     const [y, m] = state.breakdownMonth.split("-");
-    document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.dataset.bmode === state.breakdownMode));
+    document.querySelectorAll("#view-breakdown .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.bmode === state.breakdownMode));
     let filtered;
     if (state.breakdownMode === "month") {
       document.getElementById("bdPeriodLabel").textContent = `${y}年${Number(m)}月`;
@@ -950,6 +1139,43 @@
       field.append(lab, input);
       body.appendChild(field);
     });
+    const appHead = document.createElement("div");
+    appHead.style.cssText = "font-size:15px;font-weight:900;margin:18px 0 8px;";
+    appHead.textContent = "アプリ情報";
+    body.appendChild(appHead);
+    const updatedLine = document.createElement("div");
+    updatedLine.id = "appUpdatedAt";
+    updatedLine.style.cssText = "font-size:13px;font-weight:800;margin-bottom:10px;";
+    updatedLine.textContent = `アプリ最終更新： ${APP_UPDATED_AT}（${APP_VERSION}）`;
+    body.appendChild(updatedLine);
+    const updateBtn = document.createElement("button");
+    updateBtn.className = "btn";
+    updateBtn.id = "appUpdateBtn";
+    updateBtn.type = "button";
+    updateBtn.textContent = "アップデートを確認";
+    const updateStatus = document.createElement("div");
+    updateStatus.id = "appUpdateStatus";
+    updateStatus.style.cssText = "font-size:12px;font-weight:700;color:var(--muted);margin-top:8px;min-height:18px;";
+    updateBtn.addEventListener("click", async () => {
+      updateBtn.disabled = true;
+      updateStatus.textContent = "アップデートを確認しています…";
+      try {
+        if ("serviceWorker" in navigator) {
+          const reg = swRegistration || await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            swRegistration = reg;
+            await reg.update();
+          }
+        }
+        updateStatus.textContent = "確認が終わりました。最新版を読み込むため再読み込みします…";
+      } catch (e) {
+        updateStatus.textContent = "確認に失敗しました。通信を確認して、もう一度試してね。";
+        updateBtn.disabled = false;
+        return;
+      }
+      setTimeout(() => location.reload(), 800);
+    });
+    body.append(updateBtn, updateStatus);
     document.getElementById("modalBackdrop").classList.add("open");
     document.getElementById("thY").onclick = () => { applyTheme("yellow"); renderAll(); document.getElementById("modalBackdrop").classList.remove("open"); };
     document.getElementById("thM").onclick = () => { applyTheme("mono"); renderAll(); document.getElementById("modalBackdrop").classList.remove("open"); };
@@ -3373,7 +3599,7 @@
   });
 
   /* ---------- 内訳・レポートの期間操作 ---------- */
-  document.querySelectorAll(".seg-btn").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("#view-breakdown .seg-btn").forEach(b => b.addEventListener("click", () => {
     state.breakdownMode = b.dataset.bmode; saveState(); renderBreakdown();
   }));
   function shiftBreakdownMonth(delta) {
@@ -3502,7 +3728,26 @@
   populateJanSelects();
   populateRuleCat();
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    const hadServiceWorkerController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadServiceWorkerController) return;
+      try {
+        const guardKey = "gamancho_sw_reloaded_at";
+        const lastReload = Number(sessionStorage.getItem(guardKey) || 0);
+        if (Date.now() - lastReload < 15000) return;
+        sessionStorage.setItem(guardKey, String(Date.now()));
+      } catch (e) { /* sessionStorage が使えなくても再読み込みは行う */ }
+      location.reload();
+    });
+    navigator.serviceWorker.register("./sw.js").then((registration) => {
+      swRegistration = registration;
+      return registration.update().catch(() => {});
+    }).catch(() => {});
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && swRegistration) {
+        swRegistration.update().catch(() => {});
+      }
+    });
     navigator.serviceWorker.addEventListener("message", (event) => {
       const data = event.data || {};
       if (data.type === "OPEN_TAB" && ["home","breakdown","capture","reduce","report","timeline"].includes(data.tab)) switchTab(data.tab);
