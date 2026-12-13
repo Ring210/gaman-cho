@@ -213,6 +213,11 @@
     .nav-item.active::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--accent); }
     .nav-item.cam-tab { background: var(--accent); color: var(--accent-ink); }
     .nav-item.cam-tab.active { background: #111111; color: #FFFFFF; }
+    .nav-item svg { width: 22px; height: 22px; flex-shrink: 0; display: block; }
+    .empty-state { padding: 20px 16px; text-align: center; background: #FFFFFF; }
+    .empty-title { font-size: 15px; font-weight: 900; margin-bottom: 6px; }
+    .empty-note { font-size: 13px; color: var(--muted); font-weight: 700; line-height: 1.6; }
+    .empty-card { text-align: center; box-shadow: var(--shadow); }
     .backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.48); z-index: 60;
       display: none; align-items: flex-end; justify-content: center;
@@ -251,17 +256,17 @@
   <main id="view-home" class="view active">
     <div class="card card-shadow">
       <div class="hero-label">直近7日の衝動買い</div>
-      <div class="hero-amount" id="homeImpulseYen">¥2,516</div>
+      <div class="hero-amount" id="homeImpulseYen">¥0</div>
       <div class="hero-sub">
-        <span class="hero-count" id="homeImpulseCount">7回</span>
-        <span class="hero-diff" id="homeImpulseDiff">前の7日より4回多い</span>
+        <span class="hero-count" id="homeImpulseCount">0回</span>
+        <span class="hero-diff" id="homeImpulseDiff">衝動買いの記録はまだありません</span>
       </div>
       <div class="week-grid" id="homeWeekGrid"></div>
       <div class="sub-note">✓は衝動買いの記録がない日、数字は衝動買いの回数です。</div>
     </div>
     <div class="grid-2">
-      <div class="card" style="margin-bottom:0;"><div class="stat-title">今月の支出</div><div class="stat-val" id="homeMonthTotal">¥7,013</div></div>
-      <div class="card" style="margin-bottom:0;"><div class="stat-title">7日間のがまん</div><div class="stat-val" id="homeGamanYen">¥660</div><div class="stat-sub" id="homeGamanCount">4回</div></div>
+      <div class="card" style="margin-bottom:0;"><div class="stat-title">今月の支出</div><div class="stat-val" id="homeMonthTotal">¥0</div></div>
+      <div class="card" style="margin-bottom:0;"><div class="stat-title">7日間のがまん</div><div class="stat-val" id="homeGamanYen">¥0</div><div class="stat-sub" id="homeGamanCount">0回</div></div>
     </div>
     <div class="sec-head"><div class="sec-title">最近の記録</div><button class="link-btn" id="openAllRecordsBtn">すべて見る</button></div>
     <div class="list-box" id="homeRecentList"></div>
@@ -275,14 +280,14 @@
     </div>
     <div class="period-nav">
       <button class="icon-btn" id="bdPrevBtn">‹</button>
-      <div class="period-label" id="bdPeriodLabel">2026年12月</div>
+      <div class="period-label" id="bdPeriodLabel"></div>
       <button class="icon-btn" id="bdNextBtn">›</button>
     </div>
     <div class="card">
-      <div style="font-size:15px;font-weight:900;">合計 <span style="font-size:28px;" id="bdTotalYen">¥6,473</span></div>
+      <div style="font-size:15px;font-weight:900;">合計 <span style="font-size:28px;" id="bdTotalYen">¥0</span></div>
       <div style="display:flex;justify-content:center;margin:14px 0;"><svg id="pieSvg" width="244" height="244" viewBox="-122 -122 244 244"></svg></div>
       <div id="bdLegendList"></div>
-      <div style="margin-top:14px;padding-top:12px;border-top:2px solid #111;font-size:15px;font-weight:900;" id="bdImpulseSummary">このうち衝動買い ¥1,987 (31%)</div>
+      <div style="margin-top:14px;padding-top:12px;border-top:2px solid #111;font-size:15px;font-weight:900;" id="bdImpulseSummary">この期間の支出記録はありません</div>
     </div>
     <div class="sub-note">グラフか一覧を押すと、中身を確認できます。</div>
   </main>
@@ -316,14 +321,14 @@
         <div id="janWarnText" style="font-size:15px;font-weight:800;line-height:1.6;"></div>
         <button class="btn btn-accent" id="janGamanWinBtn" style="margin-top:12px;">やっぱりやめる（がまんした！）</button>
       </div>
-      <div style="font-size:13px;color:var(--muted);font-weight:700;margin-bottom:8px;" id="janCodeLabel">JAN 4901234567894</div>
-      <div class="field"><label>商品名</label><input class="input" id="janName" value="緑茶 525ml" /></div>
-      <div class="field"><label>金額（円）</label><input class="input" id="janPrice" type="number" value="140" /></div>
+      <div style="font-size:13px;color:var(--muted);font-weight:700;margin-bottom:8px;" id="janCodeLabel">JAN（手入力）</div>
+      <div class="field"><label>商品名</label><input class="input" id="janName" placeholder="商品名を入力" /></div>
+      <div class="field"><label>金額（円）</label><input class="input" id="janPrice" type="number" placeholder="金額を入力" /></div>
       <div class="grid-2" style="margin-bottom:12px;">
         <select class="select" id="janCat"></select>
         <select class="select select-dark" id="janRule"></select>
       </div>
-      <div class="field"><label>店舗</label><input class="input" id="janShop" value="駅の自販機" /></div>
+      <div class="field"><label>店舗</label><input class="input" id="janShop" placeholder="例：コンビニ" /></div>
       <div class="grid-2">
         <button class="btn" id="janCancelBtn">やめる</button>
         <button class="btn btn-black" id="janSaveBtn">記録して保存</button>
@@ -375,7 +380,7 @@
     <h1 class="page-title">週のレポート</h1>
     <div class="period-nav">
       <button class="icon-btn" id="repPrevBtn">‹</button>
-      <div class="period-label" id="repRangeLabel">12/7(月)〜12/13(日)</div>
+      <div class="period-label" id="repRangeLabel"></div>
       <button class="icon-btn" id="repNextBtn">›</button>
     </div>
     <div class="week-grid" id="repWeekGrid" style="margin-bottom:14px;"></div>
@@ -385,7 +390,7 @@
     <div class="card"><div class="rep-title">衝動買いしやすかった状況</div><ul class="rep-list" id="repTriggers"></ul></div>
     <div class="card">
       <div style="font-size:15px;font-weight:900;margin-bottom:6px;">レポートの材料</div>
-      <div style="font-size:13px;font-weight:700;margin-bottom:2px;" id="matTimelineCount">生活タイムライン 6件</div>
+      <div style="font-size:13px;font-weight:700;margin-bottom:2px;" id="matTimelineCount">生活タイムラインは未登録です</div>
       <div style="font-size:13px;color:var(--muted);font-weight:700;margin-bottom:12px;" id="matGcalStatus">Googleカレンダーは未連携</div>
       <div style="display:grid;gap:10px;">
         <button class="btn" id="openTimelineViewBtn">生活タイムラインを編集</button>
@@ -425,11 +430,11 @@
   </main>
 
   <nav class="bottom-nav">
-    <button class="nav-item active" data-nav="home"><span>ホーム</span></button>
-    <button class="nav-item" data-nav="breakdown"><span>内訳</span></button>
-    <button class="nav-item cam-tab" data-nav="capture"><span>撮る</span></button>
-    <button class="nav-item" data-nav="reduce"><span>減らす</span></button>
-    <button class="nav-item" data-nav="report"><span>レポート</span></button>
+    <button class="nav-item active" data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg><span>ホーム</span></button>
+    <button class="nav-item" data-nav="breakdown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/></svg><span>内訳</span></button>
+    <button class="nav-item cam-tab" data-nav="capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7 10 4h4l1.5 3"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>撮る</span></button>
+    <button class="nav-item" data-nav="reduce"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6 6 4-4 8 8"/><path d="M21 11v5h-5"/></svg><span>減らす</span></button>
+    <button class="nav-item" data-nav="report"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M7 21v-7"/><path d="M12 21V5"/><path d="M17 21v-10"/></svg><span>レポート</span></button>
   </nav>
 </div>
 
@@ -446,46 +451,38 @@
   const CATEGORIES = ["学び・本", "服・美容", "お菓子・飲み物", "日用品", "外食・カフェ", "趣味・娯楽", "交通"];
   const DAYS_JP = ["日", "月", "火", "水", "木", "金", "土"];
   const STORAGE_KEY = "gamancho_state_v1";
+  const _now = new Date();
+  const _todayKey = `${_now.getFullYear()}-${String(_now.getMonth()+1).padStart(2,"0")}-${String(_now.getDate()).padStart(2,"0")}`;
   const defaultState = {
-    theme: "yellow", anchorDate: "2026-12-13", breakdownMode: "month", breakdownMonth: "2026-12",
-    selectedDayFilter: null, selectedTlDay: 1, gcalEvents: [], notifications: { weekly: true, daily: false },
-    rules: [
-      { id: "r1", name: "ペットボトル飲料", keywords: ["お茶","コーラ","天然水","ソーダ","緑茶"], category: "", limit: 3, estPrice: 150 },
-      { id: "r2", name: "コンビニのお菓子", keywords: ["チョコ","ポテト","グミ","アイス","チョコレート"], category: "", limit: 2, estPrice: 184 },
-      { id: "r3", name: "ガチャ・くじ", keywords: ["ガチャ","カプセルトイ"], category: "", limit: 1, estPrice: 400 }
-    ],
-    gamanLogs: [
-      { id: "g1", ruleId: "r1", name: "ペットボトル飲料", amount: 150, date: "2026-12-13T15:10" },
-      { id: "g2", ruleId: "r2", name: "コンビニのお菓子", amount: 180, date: "2026-12-12T16:20" },
-      { id: "g3", ruleId: "r1", name: "ペットボトル飲料", amount: 150, date: "2026-12-10T12:30" },
-      { id: "g4", ruleId: "r2", name: "コンビニのお菓子", amount: 180, date: "2026-12-08T18:10" }
-    ],
-    records: [
-      { id: "t1", shop: "駅の自販機", datetime: "2026-12-13T18:52", items: [{ name: "緑茶 525ml", price: 140, category: "お菓子・飲み物", ruleId: "", impulse: false }] },
-      { id: "t2", shop: "駅の自販機", datetime: "2026-12-13T08:05", items: [{ name: "緑茶600ml", price: 160, category: "お菓子・飲み物", ruleId: "r1", impulse: true }] },
-      { id: "t3", shop: "テストマート 中央店", datetime: "2026-12-12T17:45", items: [{ name: "チョコレート", price: 220, category: "お菓子・飲み物", ruleId: "r2", impulse: true }, { name: "グミ", price: 180, category: "お菓子・飲み物", ruleId: "r2", impulse: true }] },
-      { id: "t4", shop: "駅前自販機", datetime: "2026-12-11T16:40", items: [{ name: "コーラ 500ml", price: 150, category: "お菓子・飲み物", ruleId: "r1", impulse: true }] },
-      { id: "t5", shop: "アパレルショップ", datetime: "2026-12-11T14:20", items: [{ name: "靴下・ヘアケア", price: 1408, category: "服・美容", ruleId: "", impulse: true }] },
-      { id: "t6", shop: "ジュンク堂書店", datetime: "2026-12-09T17:15", items: [{ name: "参考書・問題集", price: 1750, category: "学び・本", ruleId: "", impulse: false }] },
-      { id: "t7", shop: "ドラッグストア", datetime: "2026-12-09T12:20", items: [{ name: "ティッシュ・洗剤", price: 498, category: "日用品", ruleId: "", impulse: false }] },
-      { id: "t8", shop: "駅ナカカフェ", datetime: "2026-12-08T16:30", items: [{ name: "カフェラテ", price: 480, category: "外食・カフェ", ruleId: "", impulse: true }] },
-      { id: "t9", shop: "ゲームコーナー", datetime: "2026-12-07T15:10", items: [{ name: "カプセルトイ", price: 400, category: "趣味・娯楽", ruleId: "r3", impulse: true }] },
-      { id: "t10", shop: "市営地下鉄", datetime: "2026-12-07T09:00", items: [{ name: "片道きっぷ", price: 230, category: "交通", ruleId: "", impulse: false }] }
-    ],
-    timeline: [
-      { id: "tl1", days: [1,2,3,4,5], start: "06:30", end: "07:30", title: "朝の支度", type: "normal" },
-      { id: "tl2", days: [1,2,3,4,5], start: "07:30", end: "08:30", title: "通学", type: "normal" },
-      { id: "tl3", days: [1,2,3,4,5], start: "08:30", end: "15:30", title: "学校", type: "normal" },
-      { id: "tl4", days: [1,2,3,4,5], start: "16:00", end: "18:00", title: "部活", type: "normal" },
-      { id: "tl5", days: [1,2,3,4,5], start: "21:00", end: "23:30", title: "趣味・自由時間", type: "normal" },
-      { id: "tl6", days: [0,1,2,3,4,5,6], start: "23:30", end: "06:30", title: "睡眠", type: "sleep" }
-    ]
+    theme: "yellow", anchorDate: _todayKey, breakdownMode: "month", breakdownMonth: _todayKey.slice(0, 7),
+    selectedDayFilter: null, selectedTlDay: _now.getDay(), gcalEvents: [], notifications: { weekly: true, daily: false },
+    rules: [],
+    gamanLogs: [],
+    records: [],
+    timeline: []
   };
   let state = (() => {
     try { return Object.assign({}, defaultState, JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}); }
     catch { return JSON.parse(JSON.stringify(defaultState)); }
   })();
   const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  (() => {
+    const dummyIds = {
+      records: new Set(["t1","t2","t3","t4","t5","t6","t7","t8","t9","t10"]),
+      gamanLogs: new Set(["g1","g2","g3","g4"]),
+      rules: new Set(["r1","r2","r3"]),
+      timeline: new Set(["tl1","tl2","tl3","tl4","tl5","tl6"])
+    };
+    let changed = false;
+    Object.keys(dummyIds).forEach(key => {
+      if (!Array.isArray(state[key])) { state[key] = []; changed = true; return; }
+      const kept = state[key].filter(entry => !(entry && dummyIds[key].has(entry.id)));
+      if (kept.length !== state[key].length) { state[key] = kept; changed = true; }
+    });
+    if (!Array.isArray(state.gcalEvents)) { state.gcalEvents = []; changed = true; }
+    if (!/^\d{4}-\d{2}$/.test(state.breakdownMonth || "")) { state.breakdownMonth = _todayKey.slice(0, 7); changed = true; }
+    if (changed) saveState();
+  })();
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
   const yen = (n) => "¥" + Math.round(n).toLocaleString("ja-JP");
   function showToast(msg) {
@@ -533,7 +530,7 @@
     const prevDays = get7Days(dateKey(prevEnd)), ps = dateKey(prevDays[0]), pe = dateKey(prevDays[6]);
     let prevCnt = 0;
     state.records.forEach(r => { const dk = r.datetime.slice(0,10); if (dk >= ps && dk <= pe) prevCnt += r.items.filter(i => i.impulse).length; });
-    document.getElementById("homeImpulseDiff").textContent = impCnt === prevCnt ? "前の7日と同じ回数" : impCnt > prevCnt ? `前の7日より${impCnt - prevCnt}回多い` : `前の7日より${prevCnt - impCnt}回少ない`;
+    document.getElementById("homeImpulseDiff").textContent = (impCnt === 0 && prevCnt === 0) ? "衝動買いの記録はまだありません" : impCnt === prevCnt ? "前の7日と同じ回数" : impCnt > prevCnt ? `前の7日より${impCnt - prevCnt}回多い` : `前の7日より${prevCnt - impCnt}回少ない`;
     renderWeekGrid("homeWeekGrid", state.anchorDate, true);
     const mTotal = state.records.filter(r => r.datetime.startsWith(state.anchorDate.slice(0,7))).reduce((a,r)=>a+r.items.reduce((x,y)=>x+y.price,0),0);
     document.getElementById("homeMonthTotal").textContent = yen(mTotal);
@@ -541,6 +538,12 @@
     document.getElementById("homeGamanYen").textContent = yen(g7.reduce((a,b)=>a+b.amount,0));
     document.getElementById("homeGamanCount").textContent = `${g7.length}回`;
     const recs = [...state.records].sort((a,b)=>b.datetime.localeCompare(a.datetime)).filter(r => !state.selectedDayFilter || r.datetime.startsWith(state.selectedDayFilter)).slice(0,4);
+    if (!recs.length) {
+      document.getElementById("homeRecentList").innerHTML = state.selectedDayFilter
+        ? `<div class="empty-state"><div class="empty-title">この日の記録はありません</div><div class="empty-note">上の日付をもう一度押すと、すべての記録が表示されます。</div></div>`
+        : `<div class="empty-state"><div class="empty-title">まだ記録がありません</div><div class="empty-note">「撮る」タブからレシートやバーコードを読み取ると、ここに記録が並びます。</div></div>`;
+      return;
+    }
     document.getElementById("homeRecentList").innerHTML = recs.map(r => {
       const d = new Date(r.datetime), tot = r.items.reduce((a,b)=>a+b.price,0);
       return `<div class="rec-row"><div><div class="rec-shop">${esc(r.shop)}</div><div class="rec-meta">${d.getMonth()+1}/${d.getDate()}(${DAYS_JP[d.getDay()]}) ${esc(r.items.map(i=>i.name).join("、"))}</div></div><div class="rec-right">${r.items.some(i=>i.impulse)?`<span class="badge-impulse">衝動</span>`:""}<span class="rec-price">${yen(tot)}</span></div></div>`;
@@ -561,7 +564,7 @@
     const map = {}; let tot = 0, imp = 0;
     filtered.forEach(r => r.items.forEach(i => { map[i.category] = (map[i.category]||0) + i.price; tot += i.price; if (i.impulse) imp += i.price; }));
     document.getElementById("bdTotalYen").textContent = yen(tot);
-    document.getElementById("bdImpulseSummary").textContent = `このうち衝動買い ${yen(imp)} (${tot?Math.round(imp/tot*100):0}%)`;
+    document.getElementById("bdImpulseSummary").textContent = tot > 0 ? `このうち衝動買い ${yen(imp)} (${Math.round(imp/tot*100)}%)` : "この期間の支出記録はありません";
     const slices = Object.entries(map).sort((a,b)=>b[1]-a[1]);
     let ang = -Math.PI/2, R = 105, paths = "", labels = "";
     const acc = state.theme === "blue" ? "#1D4ED8" : state.theme === "mono" ? "#111111" : "#FACC15";
@@ -573,10 +576,23 @@
       if (pct >= 8) labels += `<text x="${(Math.cos(mid)*R*0.6).toFixed(1)}" y="${(Math.sin(mid)*R*0.6+4).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="900" fill="${fills[idx%fills.length]==="#111111"?"#fff":"#111"}">${pct}%</text>`;
       ang = na;
     });
+    if (!slices.length || tot <= 0) {
+      document.getElementById("pieSvg").innerHTML = `<circle cx="0" cy="0" r="105" fill="#F3F3F3" stroke="#111" stroke-width="2.5" stroke-dasharray="7 6"/><text x="0" y="5" text-anchor="middle" font-size="15" font-weight="900" fill="#666">記録なし</text>`;
+      document.getElementById("bdLegendList").innerHTML = `<div class="empty-state"><div class="empty-title">まだ支出の記録がありません</div><div class="empty-note">「撮る」タブから記録すると、種別ごとの内訳がここに表示されます。</div></div>`;
+      return;
+    }
+    if (slices.length === 1) {
+      paths = `<circle cx="0" cy="0" r="105" fill="${fills[0]}" stroke="#111" stroke-width="2.5"/>`;
+      labels = `<text x="0" y="5" text-anchor="middle" font-size="15" font-weight="900" fill="#111">100%</text>`;
+    }
     document.getElementById("pieSvg").innerHTML = paths + labels;
     document.getElementById("bdLegendList").innerHTML = slices.map(([k, v], idx) => `<div class="legend-row"><div class="legend-left"><div class="swatch-box" style="background:${fills[idx%fills.length]}"></div><div class="legend-name">${esc(k)}</div></div><div class="legend-right"><span class="legend-yen">${yen(v)}</span><span class="legend-pct">${Math.round(v/Math.max(1,tot)*100)}%</span></div></div>`).join("");
   }
   function renderReduce() {
+    if (!state.rules.length) {
+      document.getElementById("reduceRuleList").innerHTML = `<div class="card-dashed empty-card"><div class="empty-title">まだルールがありません</div><div class="empty-note">減らしたい買い物を1つ決めよう。下のプリセットを選ぶか、フォームから最初のルールを登録してね。</div></div>`;
+      return;
+    }
     document.getElementById("reduceRuleList").innerHTML = state.rules.map(r => `<div class="card"><div style="font-weight:900;font-size:17px;">${esc(r.name)}</div><div class="sub-note" style="margin:4px 0 12px;">週${r.limit}回まで／目安 ${yen(r.estPrice)}</div><button class="btn btn-black" data-g="${esc(r.id)}">がまんした</button></div>`).join("");
     document.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => {
       const r = state.rules.find(x => x.id === b.dataset.g);
@@ -588,18 +604,39 @@
     const days = get7Days(state.anchorDate);
     document.getElementById("repRangeLabel").textContent = `${days[0].getMonth()+1}/${days[0].getDate()}(${DAYS_JP[days[0].getDay()]})〜${days[6].getMonth()+1}/${days[6].getDate()}(${DAYS_JP[days[6].getDay()]})`;
     renderWeekGrid("repWeekGrid", state.anchorDate, false);
-    document.getElementById("repFeatures").innerHTML = `<li>直近7日の衝動買いと通常買い物をタイムラインと照合中です。</li>`;
-    document.getElementById("repGood").innerHTML = `<li>がまん記録を継続できています。</li>`;
-    document.getElementById("repBetter").innerHTML = `<li>外出前に水筒や補食を用意すると衝動買いを減らせます。</li>`;
-    document.getElementById("repTriggers").innerHTML = `<li>通学・部活・帰宅時間帯の記録をチェックしましょう。</li>`;
-    document.getElementById("matTimelineCount").textContent = `生活タイムライン ${state.timeline.length}件`;
+    const ws = dateKey(days[0]), we = dateKey(days[6]);
+    const weekRecs = state.records.filter(r => { const dk = r.datetime.slice(0,10); return dk >= ws && dk <= we; });
+    const weekImp = weekRecs.flatMap(r => r.items).filter(i => i.impulse);
+    const weekImpYen = weekImp.reduce((a,i)=>a+i.price,0);
+    const weekGaman = state.gamanLogs.filter(g => g.date.slice(0,10) >= ws && g.date.slice(0,10) <= we);
+    const weekGamanYen = weekGaman.reduce((a,g)=>a+g.amount,0);
+    if (!weekRecs.length && !weekGaman.length) {
+      document.getElementById("repFeatures").innerHTML = `<li>この週の買い物記録はまだありません。「撮る」タブから記録すると、特徴がここに表示されます。</li>`;
+      document.getElementById("repGood").innerHTML = `<li>記録がたまると、良かった点がここに出ます。まずは1件記録してみよう。</li>`;
+      document.getElementById("repBetter").innerHTML = `<li>減らしたい買い物を「減らす」タブで決めると、よりよい選択肢を提案できます。</li>`;
+      document.getElementById("repTriggers").innerHTML = `<li>衝動買いの記録がたまると、買いやすい状況がここに表示されます。</li>`;
+    } else {
+      document.getElementById("repFeatures").innerHTML = `<li>この週は${weekRecs.length}件の記録があり、衝動買いは${weekImp.length}件（${yen(weekImpYen)}）でした。</li>`;
+      document.getElementById("repGood").innerHTML = weekGaman.length
+        ? `<li>がまん記録が${weekGaman.length}回（${yen(weekGamanYen)}分）ありました。その調子！</li>`
+        : `<li>まだがまん記録はありません。買う前にチェックで「やっぱりやめる」を押すと記録できます。</li>`;
+      document.getElementById("repBetter").innerHTML = weekImp.length
+        ? `<li>外出前に水筒や補食を用意すると衝動買いを減らせます。</li>`
+        : `<li>この週は衝動買いがありませんでした。今のペースを続けよう。</li>`;
+      document.getElementById("repTriggers").innerHTML = weekImp.length
+        ? `<li>通学・部活・帰宅時間帯の記録をチェックしましょう。</li>`
+        : `<li>この週は衝動買いがなかったので、きっかけの分析はありません。</li>`;
+    }
+    document.getElementById("matTimelineCount").textContent = state.timeline.length ? `生活タイムライン ${state.timeline.length}件` : "生活タイムラインは未登録です";
     document.getElementById("matGcalStatus").textContent = state.gcalEvents.length ? `Googleカレンダー連携済み（${state.gcalEvents.length}件）` : "Googleカレンダーは未連携";
   }
   function renderTimeline() {
     document.getElementById("tlDayTabs").innerHTML = DAYS_JP.map((d, i) => `<button class="day-tab ${state.selectedTlDay===i?"active":""}" data-tld="${i}">${d}</button>`).join("");
     document.querySelectorAll("#tlDayTabs .day-tab").forEach(b => b.addEventListener("click", () => { state.selectedTlDay = Number(b.dataset.tld); renderTimeline(); }));
     const slots = state.timeline.filter(s => s.days.includes(state.selectedTlDay));
-    document.getElementById("tlSlotList").innerHTML = slots.length ? slots.map(s => `<div class="tl-row"><b>${esc(s.start)}〜${esc(s.end)} ${esc(s.title)}</b></div>`).join("") : `<div class="tl-row">この曜日の予定はまだありません</div>`;
+    document.getElementById("tlSlotList").innerHTML = slots.length ? slots.map(s => `<div class="tl-row"><b>${esc(s.start)}〜${esc(s.end)} ${esc(s.title)}</b></div>`).join("") : (state.timeline.length
+      ? `<div class="empty-state"><div class="empty-title">この曜日の予定はありません</div><div class="empty-note">別の曜日を選ぶか、下のフォームから予定を追加してね。</div></div>`
+      : `<div class="empty-state"><div class="empty-title">まだ予定がありません</div><div class="empty-note">下のフォームから追加するか、「ひな形から始める」で学生・社会人の予定を入れてみよう。</div></div>`);
     const bar = document.getElementById("tl24Bar");
     bar.innerHTML = "";
     const toMin = (t) => { const [h, mi] = String(t || "0:0").split(":").map(Number); return (h || 0) * 60 + (mi || 0); };
