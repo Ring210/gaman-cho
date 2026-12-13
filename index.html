@@ -66,6 +66,19 @@
       border-radius: 4px; padding: 12px 14px; margin-bottom: 14px;
       font-size: 13px; font-weight: 600;
     }
+    .ocr-status {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: var(--card); border: var(--bw) solid var(--border);
+      border-radius: 4px; padding: 10px 12px; margin-bottom: 14px;
+      font-size: 13px; font-weight: 800;
+    }
+    .ocr-status[hidden] { display: none; }
+    .ocr-status .ocr-status-text { flex: 1; min-width: 180px; }
+    @keyframes auto-fill-flash {
+      0% { background: var(--accent); }
+      100% { background: transparent; }
+    }
+    .auto-filled { animation: auto-fill-flash 1.6s ease-out; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       width: 100%; min-height: 46px; padding: 10px 14px;
@@ -439,6 +452,10 @@
     <div id="cap-receipt" style="display:none;">
       <h1 class="page-title">内容を確認</h1>
       <div class="card-dashed">読み取りました。内容を確認して保存してください。</div>
+      <div class="ocr-status" id="recOcrStatus" hidden>
+        <span class="ocr-status-text" id="recOcrStatusText"></span>
+        <button class="btn btn-sm" id="recOcrRetryBtn" type="button" hidden>再読み取り</button>
+      </div>
       <div class="field"><label>店舗</label><input class="input" id="recShop" />
         <div class="shop-chips-wrap" id="recShopChipsWrap" hidden>
           <div class="shop-chips-label">よく行くお店</div>
@@ -1927,6 +1944,8 @@
     $("recPaidTotal").value = data.paidTotal != null ? data.paidTotal : "";
     recTaxMode = data.taxMode || "";
     recAutoFilled = false;
+    recAutoValues = { shop: "", datetime: "", paidTotal: "" };
+    setOcrStatus("", false);
     const rawEl = $("recOcrRaw");
     if (rawEl) rawEl.textContent = data.rawText || "";
     const details = $("recOcrDetails");
@@ -2242,16 +2261,43 @@
       showToast("ライトを切り替えられなかったよ");
     }
   });
+  /* ガイド枠（画面座標）→ 映像フレーム座標の切り抜き矩形。
+     object-fit:cover の逆変換をして、余白として各辺に枠サイズの2%（計4%）を足す。 */
+  function guideCropRect(guide, display, videoW, videoH) {
+    if (!guide || !display || !videoW || !videoH || !display.width || !display.height) return null;
+    const scale = Math.max(display.width / videoW, display.height / videoH);
+    const offsetX = (display.width - videoW * scale) / 2;
+    const offsetY = (display.height - videoH * scale) / 2;
+    let x = (guide.x - offsetX) / scale;
+    let y = (guide.y - offsetY) / scale;
+    let w = guide.width / scale;
+    let h = guide.height / scale;
+    const padX = w * 0.02, padY = h * 0.02;
+    x -= padX; y -= padY; w += padX * 2; h += padY * 2;
+    const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(videoW, Math.ceil(x + w)), y1 = Math.min(videoH, Math.ceil(y + h));
+    if (x1 - x0 < 40 || y1 - y0 < 40) return null;
+    return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+  }
   $("camShutterBtn").addEventListener("click", async () => {
     const video = $("camVideo");
     if (!camStream || !video.videoWidth || !video.videoHeight) return;
     $("camShutterBtn").disabled = true;
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    // レシートはガイド枠内だけ切り抜いて背景の写り込みをOCRから外す（JANは全画面）
+    let crop = null;
+    if (captureMode !== "jan") {
+      try {
+        const rect = camGuideRect();
+        crop = guideCropRect(rect.guide, rect.display, video.videoWidth, video.videoHeight);
+      } catch (e) { crop = null; }
+    }
+    canvas.width = crop ? crop.width : video.videoWidth;
+    canvas.height = crop ? crop.height : video.videoHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) { showToast("撮影できなかったよ"); $("camShutterBtn").disabled = false; return; }
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    if (crop) ctx.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+    else ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const flash = $("camFlash");
     flash.classList.add("on");
     const blob = await new Promise(resolve => {
@@ -2284,14 +2330,19 @@
       throw new Error("not-found");
     } finally { if (bitmap.close) bitmap.close(); }
   }
+  function ocrStageError(stage) {
+    const err = new Error(stage);
+    err.stage = stage;
+    return err;
+  }
   function loadTesseract() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
     return new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-      const timer = setTimeout(() => reject(new Error("timeout")), 30000);
-      script.onload = () => { clearTimeout(timer); window.Tesseract ? resolve(window.Tesseract) : reject(new Error("load")); };
-      script.onerror = () => { clearTimeout(timer); reject(new Error("load")); };
+      const timer = setTimeout(() => reject(ocrStageError("cdn")), 30000);
+      script.onload = () => { clearTimeout(timer); window.Tesseract ? resolve(window.Tesseract) : reject(ocrStageError("cdn")); };
+      script.onerror = () => { clearTimeout(timer); reject(ocrStageError("cdn")); };
       document.head.appendChild(script);
     });
   }
@@ -2300,18 +2351,81 @@
      幅1800〜2200pxへ拡縮し、白い余白24pxを付ける。2候補をOCRして照合スコアの良い方を採用。 */
   async function decodeImageBitmap(file) {
     if (typeof createImageBitmap === "function") {
+      // EXIFの向きを反映（横倒しの写真がそのままOCRに渡るのを防ぐ）
+      try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { /* fall through */ }
       try { return await createImageBitmap(file); } catch (e) { /* fall through */ }
     }
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => {
         const im = new Image();
-        im.onload = () => resolve(im);
-        im.onerror = reject;
+        const timer = setTimeout(() => reject(new Error("image-timeout")), 8000);
+        im.onload = () => { clearTimeout(timer); resolve(im); };
+        im.onerror = (e) => { clearTimeout(timer); reject(e); };
         im.src = url;
       });
       return img;
     } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+  /* 積分画像によるボックスブラー（影除去の背景推定・アンシャープ共用） */
+  function boxBlurValues(values, w, h, radius) {
+    const integral = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let rowSum = 0;
+      for (let x = 0; x < w; x++) {
+        rowSum += values[y * w + x];
+        integral[(y + 1) * (w + 1) + x + 1] = integral[y * (w + 1) + x + 1] + rowSum;
+      }
+    }
+    const rectSum = (x0, y0, x1, y1) =>
+      integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1] -
+      integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - radius), y1 = Math.min(h, y + radius + 1);
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.max(0, x - radius), x1 = Math.min(w, x + radius + 1);
+        out[y * w + x] = rectSum(x0, y0, x1, y1) / ((x1 - x0) * (y1 - y0));
+      }
+    }
+    return out;
+  }
+  /* 射影プロファイルの分散最大化で傾き角（度）を推定。-5〜5度、0.5度刻み→0.1度で微調整。
+     戻り値は「画像が時計回りに何度傾いているか」。補正時は逆向きに回す。 */
+  function estimateSkewAngle(values, w, h) {
+    const step = Math.max(1, Math.floor(w / 600));
+    const pts = [];
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        if (values[y * w + x] < 140) pts.push([x / step, y / step]);
+      }
+    }
+    if (pts.length < 200) return 0;
+    const sample = pts.length > 20000
+      ? pts.filter((_, i) => i % Math.ceil(pts.length / 20000) === 0) : pts;
+    const scoreFor = (deg) => {
+      const rad = deg * Math.PI / 180;
+      const sin = Math.sin(rad), cos = Math.cos(rad);
+      const rows = new Map();
+      for (const [x, y] of sample) {
+        const ry = Math.round(-x * sin + y * cos);
+        rows.set(ry, (rows.get(ry) || 0) + 1);
+      }
+      let score = 0;
+      rows.forEach(c => { score += c * c; });
+      return score;
+    };
+    let bestDeg = 0, bestScore = -1;
+    for (let deg = -5; deg <= 5.001; deg += 0.5) {
+      const s = scoreFor(deg);
+      if (s > bestScore) { bestScore = s; bestDeg = deg; }
+    }
+    for (let deg = bestDeg - 0.4; deg <= bestDeg + 0.401; deg += 0.1) {
+      if (deg < -5 || deg > 5) continue;
+      const s = scoreFor(deg);
+      if (s > bestScore) { bestScore = s; bestDeg = deg; }
+    }
+    return bestDeg;
   }
   function preprocessReceiptImage(bitmap) {
     const srcW = bitmap.width || bitmap.naturalWidth;
@@ -2326,10 +2440,16 @@
     bctx.drawImage(bitmap, 0, 0, w, h);
     const img = bctx.getImageData(0, 0, w, h);
     const px = img.data;
+    const grayRaw = new Uint8ClampedArray(w * h);
+    for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+      grayRaw[p] = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+    }
+    // 影除去: 大きな半径のぼかしで背景（紙の明るさ）を推定し、割り算で照明ムラを均す
+    const bg = boxBlurValues(grayRaw, w, h, Math.max(20, Math.round(w / 18)));
     const gray = new Uint8ClampedArray(w * h);
     const hist = new Uint32Array(256);
-    for (let i = 0, p = 0; i < px.length; i += 4, p++) {
-      const g = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+    for (let p = 0; p < w * h; p++) {
+      const g = Math.max(0, Math.min(255, Math.round(grayRaw[p] / Math.max(40, bg[p]) * 242)));
       gray[p] = g; hist[g]++;
     }
     // 2% / 98% パーセンタイルでコントラスト伸長
@@ -2343,21 +2463,42 @@
     for (let p = 0; p < total; p++) {
       stretched[p] = Math.max(0, Math.min(255, Math.round((gray[p] - lo) * 255 / Math.max(1, hi - lo))));
     }
+    // 傾き推定（0.3度を超えたら候補画像を逆向きに回して水平に戻す）
+    const skewDeg = estimateSkewAngle(stretched, w, h);
     const makeCanvas = (values) => {
       const margin = 24;
+      const tmp = document.createElement("canvas");
+      tmp.width = w; tmp.height = h;
+      const tctx = tmp.getContext("2d");
+      const out = tctx.createImageData(w, h);
+      for (let p = 0, i = 0; p < total; p++, i += 4) {
+        out.data[i] = out.data[i + 1] = out.data[i + 2] = values[p];
+        out.data[i + 3] = 255;
+      }
+      tctx.putImageData(out, 0, 0);
       const c = document.createElement("canvas");
       c.width = w + margin * 2; c.height = h + margin * 2;
       const ctx = c.getContext("2d");
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, c.width, c.height);
-      const out = ctx.createImageData(w, h);
-      for (let p = 0, i = 0; p < total; p++, i += 4) {
-        out.data[i] = out.data[i + 1] = out.data[i + 2] = values[p];
-        out.data[i + 3] = 255;
+      if (Math.abs(skewDeg) > 0.3) {
+        ctx.translate(c.width / 2, c.height / 2);
+        ctx.rotate(-skewDeg * Math.PI / 180);
+        ctx.drawImage(tmp, -w / 2, -h / 2);
+      } else {
+        ctx.drawImage(tmp, margin, margin);
       }
-      ctx.putImageData(out, margin, margin);
       return c;
     };
+    // グレースケール候補にはアンシャープマスクで文字の輪郭を立てる
+    const sharpened = (() => {
+      const blur = boxBlurValues(stretched, w, h, 2);
+      const out = new Uint8ClampedArray(total);
+      for (let p = 0; p < total; p++) {
+        out[p] = Math.max(0, Math.min(255, Math.round(stretched[p] + 0.9 * (stretched[p] - blur[p]))));
+      }
+      return out;
+    })();
     // Sauvola 適応二値化（積分画像で局所平均・標準偏差）
     const binarized = (() => {
       const integral = new Float64Array((w + 1) * (h + 1));
@@ -2391,54 +2532,143 @@
       }
       return out;
     })();
-    return [makeCanvas(binarized), makeCanvas(stretched)];
+    return [makeCanvas(binarized), makeCanvas(sharpened)];
   }
-  async function runReceiptOcr(file, token) {
-    const Tesseract = await loadTesseract();
+  function canvasToPngBlob(canvas) {
+    return new Promise(resolve => {
+      try {
+        if (canvas && typeof canvas.toBlob === "function") {
+          canvas.toBlob(blob => resolve(blob || canvas), "image/png");
+        } else resolve(canvas);
+      } catch (e) { resolve(canvas); }
+    });
+  }
+  /* 2つの解析結果で品目数が同じなら、合計に合う方の価格を品目ごとに選んで残差を最小化 */
+  function mergeParseItems(a, b) {
+    if (!a || !b) return a;
+    const posA = a.items.filter(i => i.price > 0);
+    const posB = b.items.filter(i => i.price > 0);
+    if (!posA.length || posA.length !== posB.length || posA.length > 16) return a;
+    const target = a.paidTotal != null ? a.paidTotal : (b.paidTotal != null ? b.paidTotal : a.subtotal);
+    if (target == null) return a;
+    const discount = Math.max(a.discountTotal || 0, b.discountTotal || 0);
+    const residualOf = (sum) => Math.min(
+      Math.abs(sum - discount - target),
+      Math.abs(Math.round((sum - discount) * 1.08) - target),
+      Math.abs(Math.round((sum - discount) * 1.10) - target));
+    const sumA = posA.reduce((s, i) => s + i.price, 0);
+    let bestMask = 0, bestResidual = residualOf(sumA);
+    const n = posA.length;
+    for (let mask = 1; mask < (1 << n); mask++) {
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += (mask & (1 << i)) ? posB[i].price : posA[i].price;
+      const r = residualOf(sum);
+      if (r < bestResidual) { bestResidual = r; bestMask = mask; }
+    }
+    if (!bestMask) return a;
+    let pi = 0;
+    const mergedItems = a.items.map(item => {
+      if (item.price <= 0) return item;
+      const idx = pi++;
+      return (bestMask & (1 << idx))
+        ? Object.assign({}, item, { price: posB[idx].price }) : item;
+    });
+    const merged = Object.assign({}, a, { items: mergedItems, residual: bestResidual });
+    merged.score = merged.items.filter(i => i.price > 0).length * 15
+      - Math.min(bestResidual, 500) * 2
+      + (merged.shop ? 5 : 0) + (merged.datetime ? 5 : 0)
+      + (merged.paidTotal != null ? 10 : 0);
+    return merged;
+  }
+  async function runReceiptOcr(file, token, onProgress) {
+    const progress = typeof onProgress === "function" ? onProgress : () => {};
+    progress("読み取りの準備をしています…");
+    const Tesseract = await loadTesseract(); // 失敗時は stage:"cdn"
     let variants = null;
     try {
       const bitmap = await decodeImageBitmap(file);
       variants = preprocessReceiptImage(bitmap);
       if (bitmap.close) bitmap.close();
     } catch (e) { variants = null; }
-    const inputs = variants && variants.length ? variants : [file];
+    // canvas のまま渡すと環境によって読めないことがあるため PNG Blob に変換する
+    let inputs;
+    try {
+      inputs = variants && variants.length
+        ? await Promise.all(variants.map(canvasToPngBlob)) : [file];
+    } catch (e) { throw ocrStageError("image"); }
     let worker = null;
     const recognize = async (input) => {
-      if (worker) {
-        const { data } = await worker.recognize(input);
+      try {
+        if (worker) {
+          const { data } = await worker.recognize(input);
+          return data;
+        }
+        const { data } = await Tesseract.recognize(input, "jpn+eng");
         return data;
-      }
-      const { data } = await Tesseract.recognize(input, "jpn+eng");
-      return data;
+      } catch (e) { throw ocrStageError("ocr"); }
     };
     try {
       if (typeof Tesseract.createWorker === "function") {
-        worker = await Tesseract.createWorker("jpn+eng");
+        try {
+          worker = await Tesseract.createWorker("jpn+eng", 1, {
+            workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js",
+            corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5/tesseract-core-simd.wasm.js",
+            langPath: "https://tessdata.projectnaptha.com/4.0.0_fast",
+            logger: (m) => {
+              if (!m || token !== ocrToken) return;
+              const pct = Math.round((m.progress || 0) * 100);
+              if (m.status === "recognizing text") progress(`読み取り中… ${pct}%`);
+              else if (m.status === "loading language traineddata") progress(`言語データを読み込み中… ${pct}%`);
+              else if (m.status === "loading tesseract core") progress(`OCRエンジンを読み込み中… ${pct}%`);
+            }
+          });
+        } catch (e) { throw ocrStageError("cdn"); }
         if (worker.setParameters) {
           await worker.setParameters({
             tessedit_pageseg_mode: "6",
-            preserve_interword_spaces: "1"
+            preserve_interword_spaces: "1",
+            user_defined_dpi: "300"
           });
         }
       }
-      showToast("レシートを読み取り中…（画像を整えています）");
+      progress("読み取り中…");
       const dataA = await recognize(inputs[0]);
       if (token !== ocrToken) return null;
       let best = parseOcrData(dataA);
       let bestRaw = (dataA && dataA.text) || "";
-      const paid = best.paidTotal;
-      const tolerance = paid ? Math.max(10, paid * 0.02) : 10;
-      const needsRetry = inputs.length > 1 &&
-        (best.items.filter(i => i.price > 0).length < 1 ||
-         best.residual == null || best.residual > tolerance);
-      if (needsRetry) {
-        showToast("読み取りをもう一度試しています…");
+      const toleranceOf = (p) => p.paidTotal ? Math.max(10, p.paidTotal * 0.02) : 10;
+      const needsRetry = (p) =>
+        p.items.filter(i => i.price > 0).length < 1 ||
+        p.residual == null || p.residual > toleranceOf(p);
+      if (inputs.length > 1 && needsRetry(best)) {
+        progress("読み取りをもう一度試しています…");
         const dataB = await recognize(inputs[1]);
         if (token !== ocrToken) return null;
         const parsedB = parseOcrData(dataB);
+        const merged = mergeParseItems(best, parsedB);
+        if (merged !== best) best = merged;
         if (parsedB.score > best.score) {
-          best = parsedB;
+          best = mergeParseItems(parsedB, best);
           bestRaw = (dataB && dataB.text) || bestRaw;
+        }
+      }
+      // まだ合計と合わない場合は PSM 4（段組み想定）で3パス目
+      if (worker && worker.setParameters && inputs.length > 1 && needsRetry(best)) {
+        progress("読み取り方を変えてもう一度試しています…");
+        try {
+          await worker.setParameters({ tessedit_pageseg_mode: "4" });
+          const dataC = await recognize(inputs[1]);
+          if (token !== ocrToken) return null;
+          const parsedC = parseOcrData(dataC);
+          const merged = mergeParseItems(best, parsedC);
+          if (merged !== best) best = merged;
+          if (parsedC.score > best.score) {
+            best = mergeParseItems(parsedC, best);
+            bestRaw = (dataC && dataC.text) || bestRaw;
+          }
+        } catch (e) {
+          if (token !== ocrToken) return null;
+          // 3パス目の失敗は致命的ではない（ここまでの結果を使う）
         }
       }
       best.rawText = bestRaw;
@@ -2449,6 +2679,96 @@
   }
   let recTaxMode = "";
   let recAutoFilled = false;
+  let recAutoValues = { shop: "", datetime: "", paidTotal: "" };
+  let lastReceiptFile = null;
+  function setOcrStatus(text, showRetry) {
+    const box = $("recOcrStatus");
+    if (!box) return;
+    if (!text) { box.hidden = true; return; }
+    box.hidden = false;
+    $("recOcrStatusText").textContent = text;
+    $("recOcrRetryBtn").hidden = !showRetry;
+  }
+  function flashAutoFilled(el) {
+    if (!el) return;
+    el.classList.remove("auto-filled");
+    void el.offsetWidth; // アニメーション再始動
+    el.classList.add("auto-filled");
+    setTimeout(() => el.classList.remove("auto-filled"), 1700);
+  }
+  /* 空欄か、前回自動入力した値のままなら上書きOK。ユーザーが打った値は守る。 */
+  function fillAutoField(id, key, value) {
+    if (value == null || value === "") return false;
+    const el = $(id);
+    const current = el.value;
+    if (current && current !== recAutoValues[key]) return false;
+    el.value = value;
+    recAutoValues[key] = String(value);
+    flashAutoFilled(el);
+    return true;
+  }
+  function applyParsedReceipt(parsed) {
+    fillAutoField("recShop", "shop", parsed.shop || "");
+    fillAutoField("recDatetime", "datetime", parsed.datetime || "");
+    if (parsed.items.length) {
+      const existing = collectRecItems().filter(i => i.name || i.price);
+      if (!existing.length || recAutoFilled) {
+        $("recItemsContainer").innerHTML = "";
+        parsed.items.forEach(it => addRecItemRow(it));
+        recAutoFilled = true;
+        flashAutoFilled($("recItemsContainer"));
+      }
+    }
+    fillAutoField("recPaidTotal", "paidTotal",
+      parsed.paidTotal != null ? String(parsed.paidTotal) : "");
+    recTaxMode = parsed.taxMode || "";
+    const rawEl = $("recOcrRaw");
+    if (rawEl) rawEl.textContent = parsed.rawText || "";
+    const details = $("recOcrDetails");
+    if (details) {
+      details.style.display = parsed.rawText ? "" : "none";
+      // 品目が取れなかった時は原文を開いて確認できるようにする
+      if (parsed.rawText && !parsed.items.length) details.open = true;
+    }
+    updateRecDiff();
+  }
+  const OCR_STAGE_MESSAGES = {
+    cdn: "読み取りエンジン（CDN）の読み込みに失敗しました。通信を確認して再読み取りしてね",
+    image: "画像の変換に失敗しました。撮り直して再読み取りしてね",
+    ocr: "OCRの実行に失敗しました。再読み取りを試してね"
+  };
+  async function runAndFillReceipt(file) {
+    lastReceiptFile = file;
+    const token = ++ocrToken;
+    setOcrStatus("読み取り中…", false);
+    try {
+      const parsed = await runReceiptOcr(file, token, (text) => {
+        if (token === ocrToken) setOcrStatus(text, false);
+      });
+      if (!parsed || token !== ocrToken) return;
+      applyParsedReceipt(parsed);
+      if (parsed.items.length) {
+        setOcrStatus(`読み取り完了：品目${parsed.items.length}件を入力欄に反映したよ。内容を確認してね`, true);
+        showToast("読み取ったよ。内容を確認してね");
+      } else if (parsed.shop || parsed.paidTotal != null) {
+        setOcrStatus("品目を抽出できなかったので、店舗・合計だけ反映したよ。原文を確認して手入力してね", true);
+        showToast("品目を読み取れなかったので手入力してね");
+      } else {
+        setOcrStatus("品目抽出できず：文字は読めたけど品目として切り分けられなかったよ。原文を確認してね", true);
+        showToast("品目を読み取れなかったので手入力してね");
+      }
+    } catch (e) {
+      if (token !== ocrToken) return;
+      const stage = e && e.stage;
+      setOcrStatus(OCR_STAGE_MESSAGES[stage] || "自動読み取りに失敗しました。再読み取りを試してね", true);
+      showToast("自動読み取りできなかったので手入力してね");
+    }
+  }
+  $("recOcrRetryBtn").addEventListener("click", () => {
+    if (lastReceiptFile) runAndFillReceipt(lastReceiptFile);
+  });
+  // ユーザーが品目を編集したら、自動入力分の上書き対象から外す
+  $("recItemsContainer").addEventListener("input", () => { recAutoFilled = false; });
   async function processCapturedFile(file) {
     if (!file) return;
     if (captureMode === "jan") {
@@ -2462,33 +2782,9 @@
       }
       return;
     }
-    const token = ++ocrToken;
     openReceiptForm({});
     showToast("レシートを読み取り中…そのまま手入力もできるよ");
-    try {
-      const parsed = await runReceiptOcr(file, token);
-      if (!parsed || token !== ocrToken) return;
-      if (parsed.shop && !$("recShop").value) $("recShop").value = parsed.shop;
-      if (parsed.datetime) $("recDatetime").value = parsed.datetime;
-      if (parsed.items.length) {
-        const existing = collectRecItems().filter(i => i.name || i.price);
-        if (!existing.length || recAutoFilled) {
-          $("recItemsContainer").innerHTML = "";
-          parsed.items.forEach(it => addRecItemRow(it));
-          recAutoFilled = true;
-        }
-      }
-      if (parsed.paidTotal != null && !$("recPaidTotal").value) $("recPaidTotal").value = parsed.paidTotal;
-      recTaxMode = parsed.taxMode || "";
-      const rawEl = $("recOcrRaw");
-      if (rawEl) rawEl.textContent = parsed.rawText || "";
-      const details = $("recOcrDetails");
-      if (details) details.style.display = parsed.rawText ? "" : "none";
-      updateRecDiff();
-      showToast(parsed.items.length ? "読み取ったよ。内容を確認してね" : "品目を読み取れなかったので手入力してね");
-    } catch (e) {
-      if (token === ocrToken) showToast("自動読み取りできなかったので手入力してね");
-    }
+    runAndFillReceipt(file);
   }
   $("cameraInput").addEventListener("change", () => {
     const file = $("cameraInput").files && $("cameraInput").files[0];
