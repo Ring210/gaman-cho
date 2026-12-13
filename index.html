@@ -291,6 +291,25 @@
       --guide-w: 78%; --guide-h: 62%; --guide-top: 46%;
     }
     .cam-overlay[hidden] { display: none; }
+    .cam-overlay { touch-action: none; }
+    .cam-mode-tabs {
+      position: absolute; z-index: 3; left: 50%; transform: translateX(-50%);
+      top: calc(70px + env(safe-area-inset-top));
+      display: flex; background: #FFFFFF; border: var(--bw) solid #111111; border-radius: 4px;
+      box-shadow: 3px 3px 0 #111111; overflow: hidden;
+    }
+    .cam-mode-tab {
+      border: none; background: #FFFFFF; color: #111111; cursor: pointer;
+      font: inherit; font-size: 14px; font-weight: 900; padding: 10px 22px; min-height: 44px;
+    }
+    .cam-mode-tab + .cam-mode-tab { border-left: var(--bw) solid #111111; }
+    .cam-mode-tab.active { background: #FACC15; }
+    .cam-swipe-hint {
+      position: absolute; z-index: 3; left: 50%; transform: translateX(-50%);
+      top: calc(122px + env(safe-area-inset-top));
+      color: #FFFFFF; font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8); pointer-events: none; white-space: nowrap;
+    }
     .cam-overlay.mode-jan { --guide-w: 84%; --guide-h: 26%; --guide-top: 44%; }
     .cam-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
     .cam-topbar {
@@ -314,7 +333,7 @@
       left: 50%; top: var(--guide-top); transform: translate(-50%, -50%);
       border: 2px solid rgba(255,255,255,0.85); border-radius: 6px;
       box-shadow: 0 0 0 9999px rgba(0,0,0,0.55);
-      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, width 0.25s ease, height 0.25s ease, top 0.25s ease;
       pointer-events: none;
     }
     .cam-guide.aligned { border-color: #FACC15; box-shadow: 0 0 0 9999px rgba(0,0,0,0.55), 0 0 18px rgba(250,204,21,0.65); }
@@ -482,12 +501,15 @@
         <div id="launcherGamanList"></div>
       </section>
       <section class="card card-shadow launcher-section" id="launcherCaptureSection">
-        <div style="font-size:18px;font-weight:900;margin-bottom:4px;">レシート撮影</div>
-        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">レシートから店舗・日時・品目・合計を自動読み取りします。</p>
+        <div style="font-size:18px;font-weight:900;margin-bottom:4px;">記録する</div>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">カメラでレシートかバーコードを読み取って記録します。カメラ画面でスワイプすると切り替えられます。</p>
         <input type="file" id="cameraInput" accept="image/*" style="display:none;" />
-        <button class="btn btn-accent" id="btnTakeReceipt" style="min-height:60px;font-size:17px;">📷 レシートを撮る・読み込む</button>
-        <button class="btn btn-black btn-sm" id="btnTakeJan" style="width:100%;margin-top:10px;">▌│▌ JANバーコードで買う前チェック</button>
+        <button class="btn btn-accent" id="btnOpenCamera" style="min-height:60px;font-size:17px;">📷 バーコードかレシートで記録</button>
         <div style="display:flex;gap:14px;justify-content:center;margin-top:12px;">
+          <button id="btnManualReceipt" style="background:none;border:none;padding:4px;font-size:12px;font-weight:800;color:var(--muted);text-decoration:underline;cursor:pointer;">レシート手入力</button>
+          <button id="btnManualJan" style="background:none;border:none;padding:4px;font-size:12px;font-weight:800;color:var(--muted);text-decoration:underline;cursor:pointer;">JAN手入力</button>
+        </div>
+        <div style="display:flex;gap:14px;justify-content:center;margin-top:4px;">
           <button id="demoReceiptBtn" style="background:none;border:none;padding:4px;font-size:12px;font-weight:800;color:var(--muted);text-decoration:underline;cursor:pointer;">サンプルレシート読取</button>
           <button id="demoJanBtn" style="background:none;border:none;padding:4px;font-size:12px;font-weight:800;color:var(--muted);text-decoration:underline;cursor:pointer;">サンプルJAN読取</button>
         </div>
@@ -663,7 +685,12 @@
     <div class="cam-title" id="camTitle">レシート撮影</div>
     <button class="cam-close" id="camCloseBtn" aria-label="カメラを閉じる">✕</button>
   </div>
-  <div class="cam-hint" id="camHint">レシート全体が枠に入るように合わせてください</div>
+  <div class="cam-mode-tabs" role="tablist" aria-label="撮影モード">
+    <button class="cam-mode-tab active" id="camTabReceipt" type="button" role="tab" aria-selected="true" data-cam-mode="receipt">レシート</button>
+    <button class="cam-mode-tab" id="camTabJan" type="button" role="tab" aria-selected="false" data-cam-mode="jan">バーコード</button>
+  </div>
+  <div class="cam-swipe-hint">スワイプで切り替え</div>
+  <div class="cam-hint" id="camHint">レシートを枠に合わせてね</div>
   <div class="cam-bottom">
     <button class="cam-side-btn" id="camLibraryBtn">ライブラリから選ぶ</button>
     <button class="cam-shutter" id="camShutterBtn" aria-label="撮影する" disabled></button>
@@ -679,8 +706,8 @@
   const DAYS_JP = ["日", "月", "火", "水", "木", "金", "土"];
   const STORAGE_KEY = "gamancho_state_v1";
   // リリースごとに必ず更新する（設定画面に表示されるアプリの最終更新日時）
-  const APP_VERSION = "v1.7.0";
-  const APP_UPDATED_AT = "2026-12-13 23:30";
+  const APP_VERSION = "v1.8.0";
+  const APP_UPDATED_AT = "2026-12-13 23:40";
   const INCOME_LABELS = ["お小遣い", "お年玉", "バイト", "お手伝い", "その他"];
   let swRegistration = null;
   let homeMode = "balance";
@@ -2822,7 +2849,7 @@
       if (!camStream) return;
       if (!detector) {
         setGuideAligned(false);
-        setCamHint("バーコードを枠に入れてシャッターを押してください");
+        setCamHint("バーコードを枠に合わせてシャッターを押してね");
         return;
       }
       let codes = [];
@@ -2830,7 +2857,7 @@
       if (!camStream) return;
       if (!codes.length) {
         setGuideAligned(false);
-        setCamHint("バーコードを枠の中に入れてください");
+        setCamHint("バーコードを枠に合わせてね");
         return;
       }
       const code = codes[0];
@@ -2839,8 +2866,8 @@
         : null;
       const aligned = box ? isBoxAligned(box, guide) : false;
       setGuideAligned(aligned);
-      if (aligned) setCamHint(code.rawValue ? `読み取りました：${code.rawValue}　そのままシャッターを押してください` : "そのままシャッターを押してください");
-      else setCamHint("バーコードを枠の中に入れてください");
+      if (aligned) setCamHint(code.rawValue ? `読み取りました：${code.rawValue}　そのままシャッターを押してね` : "そのままシャッターを押してね");
+      else setCamHint("バーコードを枠に合わせてね");
       return;
     }
     /* レシート: 縮小フレームで紙らしさを判定 */
@@ -2866,7 +2893,7 @@
       };
       const aligned = receiptHeuristic(frame.data, cw, ch, guideOnCanvas);
       setGuideAligned(aligned);
-      setCamHint(aligned ? "そのままシャッターを押してください" : "レシート全体が枠に入るように合わせてください");
+      setCamHint(aligned ? "そのままシャッターを押してね" : "レシートを枠に合わせてね");
     } catch (e) { /* 解析失敗時はガイドを白のまま撮影可能にしておく */ }
   }
   function camLoop(ts) {
@@ -2901,18 +2928,36 @@
     if (message) showToast(message);
     $("cameraInput").click();
   }
+  const CAM_MODE_KEY = "gamancho_last_capture_mode";
+  function rememberedCaptureMode() {
+    try { return localStorage.getItem(CAM_MODE_KEY) === "jan" ? "jan" : "receipt"; }
+    catch (e) { return "receipt"; }
+  }
+  /* モード切替（タブ／スワイプ共用）。ストリームは止めずにガイド・ヒント・タブだけ替える */
+  function setCaptureMode(mode) {
+    captureMode = mode === "jan" ? "jan" : "receipt";
+    try { localStorage.setItem(CAM_MODE_KEY, captureMode); } catch (e) { /* 保存できなくても続行 */ }
+    const overlay = $("camOverlay");
+    overlay.classList.toggle("mode-jan", captureMode === "jan");
+    overlay.classList.toggle("mode-receipt", captureMode !== "jan");
+    $("camTitle").textContent = captureMode === "jan" ? "バーコード撮影" : "レシート撮影";
+    document.querySelectorAll(".cam-mode-tab").forEach(tab => {
+      const active = tab.dataset.camMode === captureMode;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    $("camLibraryBtn").textContent = captureMode === "jan" ? "バーコード画像を選ぶ" : "レシート画像を選ぶ";
+    setGuideAligned(false);
+    setCamHint(captureMode === "jan" ? "バーコードを枠に合わせてね" : "レシートを枠に合わせてね");
+    camLastCheck = 0; // 次フレームで新しいモードの判定を回す
+  }
   async function openCamera(mode) {
-    captureMode = mode;
+    setCaptureMode(mode || rememberedCaptureMode());
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
       fallbackToFileInput("カメラを使えなかったので、画像を選んでね");
       return;
     }
     const overlay = $("camOverlay");
-    overlay.classList.toggle("mode-jan", mode === "jan");
-    overlay.classList.toggle("mode-receipt", mode !== "jan");
-    $("camTitle").textContent = mode === "jan" ? "JANバーコード撮影" : "レシート撮影";
-    setGuideAligned(false);
-    setCamHint(mode === "jan" ? "バーコードを枠の中に入れてください" : "レシート全体が枠に入るように合わせてください");
     $("camShutterBtn").disabled = true;
     $("camTorchBtn").hidden = true;
     overlay.hidden = false;
@@ -2948,8 +2993,41 @@
   $("camVideo").addEventListener("loadedmetadata", () => {
     if (camStream && $("camVideo").videoWidth) $("camShutterBtn").disabled = false;
   });
-  $("btnTakeReceipt").addEventListener("click", () => openCamera("receipt"));
-  $("btnTakeJan").addEventListener("click", () => openCamera("jan"));
+  $("btnOpenCamera").addEventListener("click", () => openCamera());
+  $("btnManualReceipt").addEventListener("click", () => openReceiptForm({}));
+  $("btnManualJan").addEventListener("click", () => openJanForm({}));
+  document.querySelectorAll(".cam-mode-tab").forEach(tab => {
+    tab.addEventListener("click", () => setCaptureMode(tab.dataset.camMode));
+  });
+  /* カメラ画面の左右スワイプでモード切替（左スワイプ→バーコード、右スワイプ→レシート）。
+     ボタン上の操作は除外し、横方向が支配的な 50px 超の動きだけを拾う */
+  let camSwipeStart = null;
+  let camLastSwipeAt = 0;
+  function camSwipeBegin(x, y, target) {
+    if (target && target.closest && target.closest("button")) { camSwipeStart = null; return; }
+    camSwipeStart = { x, y };
+  }
+  function camSwipeEnd(x, y) {
+    if (!camSwipeStart) return;
+    const dx = x - camSwipeStart.x, dy = y - camSwipeStart.y;
+    camSwipeStart = null;
+    if (Math.abs(dx) <= 50 || Math.abs(dx) <= Math.abs(dy)) return;
+    const now = Date.now();
+    if (now - camLastSwipeAt < 400) return; // touch と pointer の二重発火を防ぐ
+    camLastSwipeAt = now;
+    setCaptureMode(dx < 0 ? "jan" : "receipt");
+  }
+  const camOverlayEl = $("camOverlay");
+  camOverlayEl.addEventListener("touchstart", (e) => {
+    const t = e.changedTouches && e.changedTouches[0];
+    if (t) camSwipeBegin(t.clientX, t.clientY, e.target);
+  }, { passive: true });
+  camOverlayEl.addEventListener("touchend", (e) => {
+    const t = e.changedTouches && e.changedTouches[0];
+    if (t) camSwipeEnd(t.clientX, t.clientY);
+  }, { passive: true });
+  camOverlayEl.addEventListener("pointerdown", (e) => camSwipeBegin(e.clientX, e.clientY, e.target));
+  camOverlayEl.addEventListener("pointerup", (e) => camSwipeEnd(e.clientX, e.clientY));
   $("camCloseBtn").addEventListener("click", () => stopCamera());
   $("camLibraryBtn").addEventListener("click", () => fallbackToFileInput(""));
   $("camTorchBtn").addEventListener("click", async () => {
