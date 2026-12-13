@@ -383,23 +383,23 @@
 
   <main id="view-capture" class="view active">
     <div id="cap-launcher">
-      <h1 class="page-title">レシート・バーコード記録</h1>
-      <div class="card card-shadow">
-        <div style="font-weight:900;margin-bottom:8px;">カメラで撮る・画像を選ぶ</div>
-        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">レシートから店舗・日時・品目・合計を自動読み取り。JANバーコードならレジに行く前に「買う前チェック」ができます。</p>
+      <h1 class="page-title">今日の記録</h1>
+      <section class="card card-shadow launcher-section" id="launcherGamanSection">
+        <div style="font-size:18px;font-weight:900;margin-bottom:4px;">がまんリスト</div>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">買わずに済んだら、ここで「がまんした」を押そう。</p>
+        <div id="launcherGamanList"></div>
+      </section>
+      <section class="card card-shadow launcher-section" id="launcherCaptureSection">
+        <div style="font-size:18px;font-weight:900;margin-bottom:4px;">レシート撮影</div>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">レシートから店舗・日時・品目・合計を自動読み取りします。</p>
         <input type="file" id="cameraInput" accept="image/*" style="display:none;" />
-        <div style="display:grid;gap:10px;">
-          <button class="btn btn-accent" id="btnTakeReceipt">📷 レシートを撮る・読み込む</button>
-          <button class="btn btn-black" id="btnTakeJan">▌│▌ JANバーコードで買う前チェック</button>
+        <button class="btn btn-accent" id="btnTakeReceipt" style="min-height:60px;font-size:17px;">📷 レシートを撮る・読み込む</button>
+        <button class="btn btn-black btn-sm" id="btnTakeJan" style="width:100%;margin-top:10px;">▌│▌ JANバーコードで買う前チェック</button>
+        <div style="display:flex;gap:14px;justify-content:center;margin-top:12px;">
+          <button id="demoReceiptBtn" style="background:none;border:none;padding:4px;font-size:12px;font-weight:800;color:var(--muted);text-decoration:underline;cursor:pointer;">サンプルレシート読取</button>
+          <button id="demoJanBtn" style="background:none;border:none;padding:4px;font-size:12px;font-weight:800;color:var(--muted);text-decoration:underline;cursor:pointer;">サンプルJAN読取</button>
         </div>
-      </div>
-      <div class="card">
-        <div style="font-size:13px;font-weight:900;margin-bottom:8px;">すぐに試す（サンプル読取）</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button class="btn btn-sm" id="demoJanBtn">サンプルJAN読取</button>
-          <button class="btn btn-sm" id="demoReceiptBtn">サンプルレシート読取</button>
-        </div>
-      </div>
+      </section>
     </div>
 
     <div id="cap-jan" style="display:none;">
@@ -722,17 +722,40 @@
     document.getElementById("pieSvg").innerHTML = paths + labels;
     document.getElementById("bdLegendList").innerHTML = slices.map(([k, v], idx) => `<div class="legend-row"><div class="legend-left"><div class="swatch-box" style="background:${fills[idx%fills.length]}"></div><div class="legend-name">${esc(k)}</div></div><div class="legend-right"><span class="legend-yen">${yen(v)}</span><span class="legend-pct">${Math.round(v/Math.max(1,tot)*100)}%</span></div></div>`).join("");
   }
+  /* がまん記録: 起動画面のがまんリストと「減らす」タブで共通 */
+  function logGamanByRuleId(ruleId) {
+    const r = state.rules.find(x => x.id === ruleId);
+    if (!r) return;
+    state.gamanLogs.unshift({ id: "g"+Date.now(), ruleId: r.id, name: r.name, amount: r.estPrice, date: state.anchorDate+"T18:00" });
+    saveState(); renderAll(); showToast(`がまん記録 +${yen(r.estPrice)}`);
+  }
+  function bindGamanButtons(attr) {
+    document.querySelectorAll(`[data-${attr}]`).forEach(b => b.addEventListener("click", () => logGamanByRuleId(b.dataset[attr])));
+  }
+  /* 起動画面（撮るタブ）のがまんリスト */
+  function renderLauncherGaman() {
+    const list = document.getElementById("launcherGamanList");
+    if (!list) return;
+    if (!state.rules.length) {
+      list.innerHTML = `<div class="empty-state"><div class="empty-title">まだルールがありません</div><div class="empty-note">減らしたい買い物を決めると、ここに「がまんした」ボタンが並びます。</div><button class="btn btn-black" id="launcherToReduceBtn" style="margin-top:12px;">「減らす」タブで登録する</button></div>`;
+      const toReduce = document.getElementById("launcherToReduceBtn");
+      if (toReduce) toReduce.addEventListener("click", () => switchTab("reduce"));
+      return;
+    }
+    list.innerHTML = state.rules.map(r => {
+      const cnt = ruleCount7(r);
+      const todayGaman = state.gamanLogs.filter(g => g.ruleId === r.id && g.date.slice(0, 10) === state.anchorDate).length;
+      return `<div style="border:2px solid #111;border-radius:4px;padding:12px;margin-bottom:10px;background:#FFFFFF;"><div style="font-weight:900;font-size:16px;">${esc(r.name)}</div><div class="sub-note" style="margin:4px 0 10px;">直近7日 ${cnt}回購入／週${r.limit}回まで・目安 ${yen(r.estPrice)}${todayGaman ? `・今日のがまん ${todayGaman}回` : ""}</div><button class="btn btn-black" data-lg="${esc(r.id)}">がまんした</button></div>`;
+    }).join("");
+    bindGamanButtons("lg");
+  }
   function renderReduce() {
     if (!state.rules.length) {
       document.getElementById("reduceRuleList").innerHTML = `<div class="card-dashed empty-card"><div class="empty-title">まだルールがありません</div><div class="empty-note">減らしたい買い物を1つ決めよう。下のプリセットを選ぶか、フォームから最初のルールを登録してね。</div></div>`;
       return;
     }
     document.getElementById("reduceRuleList").innerHTML = state.rules.map(r => `<div class="card"><div style="font-weight:900;font-size:17px;">${esc(r.name)}</div><div class="sub-note" style="margin:4px 0 12px;">週${r.limit}回まで／目安 ${yen(r.estPrice)}</div><button class="btn btn-black" data-g="${esc(r.id)}">がまんした</button></div>`).join("");
-    document.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => {
-      const r = state.rules.find(x => x.id === b.dataset.g);
-      state.gamanLogs.unshift({ id: "g"+Date.now(), ruleId: r.id, name: r.name, amount: r.estPrice, date: state.anchorDate+"T18:00" });
-      saveState(); renderAll(); showToast(`がまん記録 +${yen(r.estPrice)}`);
-    }));
+    bindGamanButtons("g");
   }
   function renderReport() {
     const days = get7Days(state.anchorDate);
@@ -2638,7 +2661,7 @@
     $("modalBackdrop").classList.add("open");
   });
 
-  function renderAll() { renderHome(); renderBreakdown(); renderReduce(); renderReport(); renderTimeline(); renderShopChips(); }
+  function renderAll() { renderHome(); renderBreakdown(); renderReduce(); renderLauncherGaman(); renderReport(); renderTimeline(); renderShopChips(); }
   // 純粋関数のテスト用フック（UIからは使わない）
   window.GamanCho = { parseReceiptText, parseReceiptLines, parseOcrData, allocateDiff, janCheckDigitValid, parseJancodeHtml, lookupJanProduct, extractShopName, frequentShops };
   populateJanSelects();
