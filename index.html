@@ -238,6 +238,86 @@
       z-index: 90; display: none; white-space: nowrap; box-shadow: 3px 3px 0 rgba(0,0,0,0.25);
     }
     .toast.show { display: block; }
+    /* アプリ内カメラ */
+    .cam-overlay {
+      position: fixed; inset: 0; z-index: 100; background: #000000;
+      --guide-w: 78%; --guide-h: 62%; --guide-top: 46%;
+    }
+    .cam-overlay[hidden] { display: none; }
+    .cam-overlay.mode-jan { --guide-w: 84%; --guide-h: 26%; --guide-top: 44%; }
+    .cam-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cam-topbar {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 3;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+    }
+    .cam-title {
+      background: var(--accent); color: #111111; border: var(--bw) solid #111111;
+      box-shadow: 3px 3px 0 #111111; font-size: 15px; font-weight: 900; padding: 6px 12px;
+    }
+    .cam-close {
+      width: 44px; height: 44px; border: var(--bw) solid #111111; border-radius: 4px;
+      background: #FFFFFF; color: #111111; font-size: 18px; font-weight: 900; cursor: pointer;
+      box-shadow: 3px 3px 0 #111111; display: grid; place-items: center;
+    }
+    .cam-close:active { transform: translate(2px, 2px); box-shadow: none; }
+    .cam-guide {
+      position: absolute; z-index: 2;
+      width: var(--guide-w); height: var(--guide-h);
+      left: 50%; top: var(--guide-top); transform: translate(-50%, -50%);
+      border: 2px solid rgba(255,255,255,0.85); border-radius: 6px;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.55);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+      pointer-events: none;
+    }
+    .cam-guide.aligned { border-color: #FACC15; box-shadow: 0 0 0 9999px rgba(0,0,0,0.55), 0 0 18px rgba(250,204,21,0.65); }
+    .cam-corner {
+      position: absolute; width: 30px; height: 30px;
+      border: 0 solid rgba(255,255,255,0.95);
+      transition: border-color 0.25s ease;
+    }
+    .cam-guide.aligned .cam-corner { border-color: #FACC15; }
+    .cam-corner.tl { top: -3px; left: -3px; border-top-width: 5px; border-left-width: 5px; border-top-left-radius: 8px; }
+    .cam-corner.tr { top: -3px; right: -3px; border-top-width: 5px; border-right-width: 5px; border-top-right-radius: 8px; }
+    .cam-corner.bl { bottom: -3px; left: -3px; border-bottom-width: 5px; border-left-width: 5px; border-bottom-left-radius: 8px; }
+    .cam-corner.br { bottom: -3px; right: -3px; border-bottom-width: 5px; border-right-width: 5px; border-bottom-right-radius: 8px; }
+    .cam-hint {
+      position: absolute; z-index: 3; left: 50%; transform: translateX(-50%);
+      top: calc(var(--guide-top) + var(--guide-h) / 2 + 14px);
+      max-width: 92%; text-align: center;
+      background: rgba(17,17,17,0.82); color: #FFFFFF;
+      border: var(--bw) solid #111111; border-radius: 4px;
+      font-size: 13px; font-weight: 800; line-height: 1.5; padding: 7px 12px;
+    }
+    .cam-bottom {
+      position: absolute; z-index: 3; left: 0; right: 0; bottom: 0;
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+    }
+    .cam-side-btn {
+      justify-self: start; min-height: 44px; padding: 8px 12px;
+      background: #FFFFFF; color: #111111; border: var(--bw) solid #111111; border-radius: 4px;
+      box-shadow: 3px 3px 0 #111111; font-size: 13px; font-weight: 900; cursor: pointer;
+    }
+    .cam-side-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+    .cam-side-btn.torch { justify-self: end; }
+    .cam-side-btn.torch[aria-pressed="true"] { background: #FACC15; }
+    .cam-shutter {
+      width: 78px; height: 78px; border-radius: 50%;
+      background: #FFFFFF; border: 3px solid #111111;
+      box-shadow: 4px 4px 0 #111111; cursor: pointer; position: relative; padding: 0;
+    }
+    .cam-shutter::after {
+      content: ""; position: absolute; inset: 9px; border-radius: 50%;
+      background: #FACC15; border: 2px solid #111111;
+    }
+    .cam-shutter:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #111111; }
+    .cam-shutter:disabled { opacity: 0.45; cursor: default; }
+    .cam-flash {
+      position: absolute; inset: 0; z-index: 4; background: #FFFFFF;
+      opacity: 0; pointer-events: none; transition: opacity 0.35s ease;
+    }
+    .cam-flash.on { opacity: 0.9; transition: opacity 0.05s ease; }
   </style>
 </head>
 <body>
@@ -298,7 +378,7 @@
       <div class="card card-shadow">
         <div style="font-weight:900;margin-bottom:8px;">カメラで撮る・画像を選ぶ</div>
         <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">レシートから店舗・日時・品目・合計を自動読み取り。JANバーコードならレジに行く前に「買う前チェック」ができます。</p>
-        <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none;" />
+        <input type="file" id="cameraInput" accept="image/*" style="display:none;" />
         <div style="display:grid;gap:10px;">
           <button class="btn btn-accent" id="btnTakeReceipt">📷 レシートを撮る・読み込む</button>
           <button class="btn btn-black" id="btnTakeJan">▌│▌ JANバーコードで買う前チェック</button>
@@ -446,6 +526,25 @@
 </div>
 <div class="toast" id="toast"></div>
 
+<div class="cam-overlay mode-receipt" id="camOverlay" hidden>
+  <video class="cam-video" id="camVideo" autoplay playsinline muted></video>
+  <div class="cam-guide" id="camGuide" aria-hidden="true">
+    <span class="cam-corner tl"></span><span class="cam-corner tr"></span>
+    <span class="cam-corner bl"></span><span class="cam-corner br"></span>
+  </div>
+  <div class="cam-topbar">
+    <div class="cam-title" id="camTitle">レシート撮影</div>
+    <button class="cam-close" id="camCloseBtn" aria-label="カメラを閉じる">✕</button>
+  </div>
+  <div class="cam-hint" id="camHint">レシート全体が枠に入るように合わせてください</div>
+  <div class="cam-bottom">
+    <button class="cam-side-btn" id="camLibraryBtn">ライブラリから選ぶ</button>
+    <button class="cam-shutter" id="camShutterBtn" aria-label="撮影する" disabled></button>
+    <button class="cam-side-btn torch" id="camTorchBtn" aria-pressed="false" hidden>ライト</button>
+  </div>
+  <div class="cam-flash" id="camFlash"></div>
+</div>
+
 <script>
 (() => {
   const CATEGORIES = ["学び・本", "服・美容", "お菓子・飲み物", "日用品", "外食・カフェ", "趣味・娯楽", "交通"];
@@ -504,6 +603,7 @@
     return Array.from({ length: 7 }, (_, i) => { const d = new Date(end); d.setDate(end.getDate() - (6 - i)); return d; });
   }
   function switchTab(tab) {
+    if (typeof stopCamera === "function") stopCamera();
     document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
     document.getElementById("view-" + tab)?.classList.add("active");
     document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.nav === tab || (tab === "timeline" && b.dataset.nav === "report")));
@@ -904,8 +1004,308 @@
   /* カメラ・ファイル読取 */
   let captureMode = "receipt";
   let ocrToken = 0;
-  $("btnTakeReceipt").addEventListener("click", () => { captureMode = "receipt"; $("cameraInput").click(); });
-  $("btnTakeJan").addEventListener("click", () => { captureMode = "jan"; $("cameraInput").click(); });
+
+  /* ----- アプリ内カメラ ----- */
+  let camStream = null;
+  let camRaf = 0;
+  let camLastCheck = 0;
+  let camCheckBusy = false;
+  let camOpenToken = 0;
+  let camDetector = null;
+  let camDetectorTried = false;
+  let camTorchOn = false;
+  const camAnalysisCanvas = document.createElement("canvas");
+
+  function setCamHint(text) {
+    const hint = $("camHint");
+    if (hint.textContent !== text) hint.textContent = text;
+  }
+  function setGuideAligned(aligned) {
+    $("camGuide").classList.toggle("aligned", !!aligned);
+  }
+  function camGuideRect() {
+    const o = $("camOverlay").getBoundingClientRect();
+    const g = $("camGuide").getBoundingClientRect();
+    return {
+      guide: { x: g.left - o.left, y: g.top - o.top, width: g.width, height: g.height },
+      display: { width: o.width, height: o.height }
+    };
+  }
+  /* object-fit:cover で表示される映像座標 → 画面座標への変換 */
+  function mapBoxToDisplay(box, videoW, videoH, dispW, dispH) {
+    const scale = Math.max(dispW / videoW, dispH / videoH);
+    const offsetX = (dispW - videoW * scale) / 2;
+    const offsetY = (dispH - videoH * scale) / 2;
+    return {
+      x: box.x * scale + offsetX,
+      y: box.y * scale + offsetY,
+      width: box.width * scale,
+      height: box.height * scale
+    };
+  }
+  function boxInsideRatio(box, guide) {
+    const area = box.width * box.height;
+    if (!(area > 0)) return 0;
+    const ix = Math.max(0, Math.min(box.x + box.width, guide.x + guide.width) - Math.max(box.x, guide.x));
+    const iy = Math.max(0, Math.min(box.y + box.height, guide.y + guide.height) - Math.max(box.y, guide.y));
+    return (ix * iy) / area;
+  }
+  function isBoxAligned(box, guide) {
+    if (boxInsideRatio(box, guide) >= 0.7) return true;
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const centerInside = cx >= guide.x && cx <= guide.x + guide.width && cy >= guide.y && cy <= guide.y + guide.height;
+    return centerInside && box.width <= guide.width * 1.05 && box.height <= guide.height * 1.05;
+  }
+  /*
+   * レシート存在判定のヒューリスティック（ガイド補助のみ・撮影は止めない）:
+   * 枠内が「明るい紙らしい」画素で占められ、文字らしいエッジ/コントラストがあり、
+   * かつ枠のすぐ外側よりはっきり明るいときにだけ黄色にする。
+   * 一様な机・壁・真っ白な画面ではエッジ不足か内外差不足で黄色にならないよう保守的に調整。
+   */
+  function analyzeReceiptFrame(data, width, height, guide) {
+    const lum = new Float32Array(width * height);
+    for (let i = 0; i < width * height; i++) {
+      lum[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+    }
+    const gx0 = Math.max(0, Math.floor(guide.x)), gy0 = Math.max(0, Math.floor(guide.y));
+    const gx1 = Math.min(width, Math.ceil(guide.x + guide.width)), gy1 = Math.min(height, Math.ceil(guide.y + guide.height));
+    if (gx1 - gx0 < 8 || gy1 - gy0 < 8) return { aligned: false };
+    const padX = Math.max(6, Math.round((gx1 - gx0) * 0.12));
+    const padY = Math.max(6, Math.round((gy1 - gy0) * 0.12));
+    const ex0 = Math.max(0, gx0 - padX), ey0 = Math.max(0, gy0 - padY);
+    const ex1 = Math.min(width, gx1 + padX), ey1 = Math.min(height, gy1 + padY);
+    let inCount = 0, inSum = 0, inSumSq = 0, inBright = 0, edgeCount = 0, edgeSamples = 0;
+    let outCount = 0, outSum = 0, outBright = 0;
+    for (let y = ey0; y < ey1; y++) {
+      for (let x = ex0; x < ex1; x++) {
+        const v = lum[y * width + x];
+        const inside = x >= gx0 && x < gx1 && y >= gy0 && y < gy1;
+        if (inside) {
+          inCount++; inSum += v; inSumSq += v * v;
+          if (v > 165) inBright++;
+          if ((x - gx0) % 2 === 0 && (y - gy0) % 2 === 0 && x + 1 < gx1 && y + 1 < gy1) {
+            edgeSamples++;
+            if (Math.abs(v - lum[y * width + x + 1]) > 32 || Math.abs(v - lum[(y + 1) * width + x]) > 32) edgeCount++;
+          }
+        } else {
+          outCount++; outSum += v;
+          if (v > 165) outBright++;
+        }
+      }
+    }
+    if (!inCount) return { aligned: false };
+    const meanIn = inSum / inCount;
+    const brightIn = inBright / inCount;
+    const stdIn = Math.sqrt(Math.max(0, inSumSq / inCount - meanIn * meanIn));
+    const edgeRatio = edgeSamples ? edgeCount / edgeSamples : 0;
+    const meanOut = outCount ? outSum / outCount : meanIn - 100;
+    const brightOut = outCount ? outBright / outCount : 0;
+    const aligned =
+      brightIn >= 0.5 &&
+      meanIn >= 145 &&
+      (edgeRatio >= 0.025 || stdIn >= 45) &&
+      (meanIn - meanOut >= 25 || brightIn - brightOut >= 0.25);
+    return { aligned, meanIn, brightIn, stdIn, edgeRatio, meanOut, brightOut };
+  }
+  function receiptHeuristic(data, width, height, guide) {
+    return analyzeReceiptFrame(data, width, height, guide).aligned;
+  }
+  window.__gamanCam = { mapBoxToDisplay, boxInsideRatio, isBoxAligned, receiptHeuristic, analyzeReceiptFrame };
+
+  async function getLiveDetector() {
+    if (camDetector || camDetectorTried) return camDetector;
+    camDetectorTried = true;
+    try {
+      if (!("BarcodeDetector" in window)) return null;
+      let formats = ["ean_13", "ean_8", "upc_a"];
+      if (typeof BarcodeDetector.getSupportedFormats === "function") {
+        const supported = await BarcodeDetector.getSupportedFormats();
+        formats = formats.filter(f => supported.includes(f));
+        if (!formats.length) return null;
+      }
+      camDetector = new BarcodeDetector({ formats });
+    } catch (e) { camDetector = null; }
+    return camDetector;
+  }
+  async function checkCamAlignment() {
+    const video = $("camVideo");
+    if (!camStream || !video.videoWidth || !video.videoHeight) return;
+    const { guide, display } = camGuideRect();
+    if (!display.width || !display.height) return;
+    if (captureMode === "jan") {
+      const detector = await getLiveDetector();
+      if (!camStream) return;
+      if (!detector) {
+        setGuideAligned(false);
+        setCamHint("バーコードを枠に入れてシャッターを押してください");
+        return;
+      }
+      let codes = [];
+      try { codes = await detector.detect(video); } catch (e) { return; }
+      if (!camStream) return;
+      if (!codes.length) {
+        setGuideAligned(false);
+        setCamHint("バーコードを枠の中に入れてください");
+        return;
+      }
+      const code = codes[0];
+      const box = code.boundingBox
+        ? mapBoxToDisplay(code.boundingBox, video.videoWidth, video.videoHeight, display.width, display.height)
+        : null;
+      const aligned = box ? isBoxAligned(box, guide) : false;
+      setGuideAligned(aligned);
+      if (aligned) setCamHint(code.rawValue ? `読み取りました：${code.rawValue}　そのままシャッターを押してください` : "そのままシャッターを押してください");
+      else setCamHint("バーコードを枠の中に入れてください");
+      return;
+    }
+    /* レシート: 縮小フレームで紙らしさを判定 */
+    try {
+      const cw = 160;
+      const ch = Math.max(2, Math.round(cw * video.videoHeight / video.videoWidth));
+      camAnalysisCanvas.width = cw;
+      camAnalysisCanvas.height = ch;
+      const ctx = camAnalysisCanvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, cw, ch);
+      const frame = ctx.getImageData(0, 0, cw, ch);
+      /* ガイド枠（画面座標）→ 映像座標 → 解析キャンバス座標 */
+      const scale = Math.max(display.width / video.videoWidth, display.height / video.videoHeight);
+      const offsetX = (display.width - video.videoWidth * scale) / 2;
+      const offsetY = (display.height - video.videoHeight * scale) / 2;
+      const toCanvas = cw / video.videoWidth;
+      const guideOnCanvas = {
+        x: (guide.x - offsetX) / scale * toCanvas,
+        y: (guide.y - offsetY) / scale * toCanvas,
+        width: guide.width / scale * toCanvas,
+        height: guide.height / scale * toCanvas
+      };
+      const aligned = receiptHeuristic(frame.data, cw, ch, guideOnCanvas);
+      setGuideAligned(aligned);
+      setCamHint(aligned ? "そのままシャッターを押してください" : "レシート全体が枠に入るように合わせてください");
+    } catch (e) { /* 解析失敗時はガイドを白のまま撮影可能にしておく */ }
+  }
+  function camLoop(ts) {
+    if (!camStream) return;
+    camRaf = requestAnimationFrame(camLoop);
+    if (ts - camLastCheck < 200 || camCheckBusy) return;
+    camLastCheck = ts;
+    camCheckBusy = true;
+    Promise.resolve(checkCamAlignment()).catch(() => {}).finally(() => { camCheckBusy = false; });
+  }
+  function stopCamera() {
+    camOpenToken++;
+    if (camRaf) cancelAnimationFrame(camRaf);
+    camRaf = 0;
+    camCheckBusy = false;
+    if (camStream) {
+      camStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+      camStream = null;
+    }
+    const video = $("camVideo");
+    if (video) video.srcObject = null;
+    camTorchOn = false;
+    const torchBtn = $("camTorchBtn");
+    if (torchBtn) { torchBtn.hidden = true; torchBtn.setAttribute("aria-pressed", "false"); }
+    const shutter = $("camShutterBtn");
+    if (shutter) shutter.disabled = true;
+    setGuideAligned(false);
+    $("camOverlay").hidden = true;
+  }
+  function fallbackToFileInput(message) {
+    stopCamera();
+    if (message) showToast(message);
+    $("cameraInput").click();
+  }
+  async function openCamera(mode) {
+    captureMode = mode;
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+      fallbackToFileInput("カメラを使えなかったので、画像を選んでね");
+      return;
+    }
+    const overlay = $("camOverlay");
+    overlay.classList.toggle("mode-jan", mode === "jan");
+    overlay.classList.toggle("mode-receipt", mode !== "jan");
+    $("camTitle").textContent = mode === "jan" ? "JANバーコード撮影" : "レシート撮影";
+    setGuideAligned(false);
+    setCamHint(mode === "jan" ? "バーコードを枠の中に入れてください" : "レシート全体が枠に入るように合わせてください");
+    $("camShutterBtn").disabled = true;
+    $("camTorchBtn").hidden = true;
+    overlay.hidden = false;
+    const token = ++camOpenToken;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false
+      });
+    } catch (e) {
+      if (token === camOpenToken) fallbackToFileInput("カメラを使えなかったので、画像を選んでね");
+      return;
+    }
+    if (token !== camOpenToken || overlay.hidden) {
+      stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+      return;
+    }
+    camStream = stream;
+    const video = $("camVideo");
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) { /* autoplay属性でも再生される */ }
+    if (token !== camOpenToken || !camStream) return;
+    if (video.videoWidth) $("camShutterBtn").disabled = false;
+    const track = stream.getVideoTracks && stream.getVideoTracks()[0];
+    try {
+      const caps = track && typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
+      if (caps && caps.torch) $("camTorchBtn").hidden = false;
+    } catch (e) { /* トーチ非対応 */ }
+    camLastCheck = 0;
+    camRaf = requestAnimationFrame(camLoop);
+  }
+  $("camVideo").addEventListener("loadedmetadata", () => {
+    if (camStream && $("camVideo").videoWidth) $("camShutterBtn").disabled = false;
+  });
+  $("btnTakeReceipt").addEventListener("click", () => openCamera("receipt"));
+  $("btnTakeJan").addEventListener("click", () => openCamera("jan"));
+  $("camCloseBtn").addEventListener("click", () => stopCamera());
+  $("camLibraryBtn").addEventListener("click", () => fallbackToFileInput(""));
+  $("camTorchBtn").addEventListener("click", async () => {
+    const track = camStream && camStream.getVideoTracks && camStream.getVideoTracks()[0];
+    if (!track || typeof track.applyConstraints !== "function") return;
+    try {
+      camTorchOn = !camTorchOn;
+      await track.applyConstraints({ advanced: [{ torch: camTorchOn }] });
+      $("camTorchBtn").setAttribute("aria-pressed", camTorchOn ? "true" : "false");
+    } catch (e) {
+      camTorchOn = false;
+      $("camTorchBtn").setAttribute("aria-pressed", "false");
+      showToast("ライトを切り替えられなかったよ");
+    }
+  });
+  $("camShutterBtn").addEventListener("click", async () => {
+    const video = $("camVideo");
+    if (!camStream || !video.videoWidth || !video.videoHeight) return;
+    $("camShutterBtn").disabled = true;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) { showToast("撮影できなかったよ"); $("camShutterBtn").disabled = false; return; }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const flash = $("camFlash");
+    flash.classList.add("on");
+    const blob = await new Promise(resolve => {
+      if (typeof canvas.toBlob === "function") canvas.toBlob(resolve, "image/jpeg", 0.92);
+      else resolve(null);
+    });
+    await new Promise(resolve => setTimeout(resolve, 160));
+    flash.classList.remove("on");
+    if (!blob) {
+      showToast("撮影できなかったよ");
+      if (camStream) $("camShutterBtn").disabled = false;
+      return;
+    }
+    stopCamera();
+    processCapturedFile(blob);
+  });
   async function detectJanCode(file) {
     if (!("BarcodeDetector" in window)) throw new Error("unsupported");
     let formats = ["ean_13", "ean_8", "upc_a"];
@@ -959,9 +1359,7 @@
     if (result.paidTotal == null && result.items.length) result.paidTotal = result.items.reduce((a, i) => a + i.price, 0);
     return result;
   }
-  $("cameraInput").addEventListener("change", async () => {
-    const file = $("cameraInput").files && $("cameraInput").files[0];
-    $("cameraInput").value = "";
+  async function processCapturedFile(file) {
     if (!file) return;
     if (captureMode === "jan") {
       try {
@@ -994,6 +1392,11 @@
     } catch (e) {
       if (token === ocrToken) showToast("自動読み取りできなかったので手入力してね");
     }
+  }
+  $("cameraInput").addEventListener("change", () => {
+    const file = $("cameraInput").files && $("cameraInput").files[0];
+    $("cameraInput").value = "";
+    if (file) processCapturedFile(file);
   });
   $("demoJanBtn").addEventListener("click", () => {
     openJanForm({ code: "4901234567894", name: "緑茶 525ml", price: 140, shop: "駅の自販機", category: "お菓子・飲み物" });
