@@ -401,7 +401,14 @@
         <div id="janWarnText" style="font-size:15px;font-weight:800;line-height:1.6;"></div>
         <button class="btn btn-accent" id="janGamanWinBtn" style="margin-top:12px;">やっぱりやめる（がまんした！）</button>
       </div>
-      <div style="font-size:13px;color:var(--muted);font-weight:700;margin-bottom:8px;" id="janCodeLabel">JAN（手入力）</div>
+      <div class="field"><label id="janCodeLabel">JANコード</label>
+        <div style="display:flex;gap:8px;">
+          <input class="input" id="janCode" inputmode="numeric" placeholder="4901234567894" style="flex:1;" />
+          <button class="btn btn-sm" id="janLookupBtn" type="button">商品名を検索</button>
+        </div>
+        <div class="sub-note" id="janLookupStatus"></div>
+        <button class="btn btn-sm" id="janExternalBtn" type="button" style="display:none;margin-top:6px;">JANCODE DATABASEで調べる</button>
+      </div>
       <div class="field"><label>商品名</label><input class="input" id="janName" placeholder="商品名を入力" /></div>
       <div class="field"><label>金額（円）</label><input class="input" id="janPrice" type="number" placeholder="金額を入力" /></div>
       <div class="grid-2" style="margin-bottom:12px;">
@@ -427,6 +434,10 @@
         <input class="input" id="recPaidTotal" type="number" style="font-size:24px;font-weight:900;" />
         <div class="sub-note" id="recDiffNote">品目の合計との差 ¥0 は、税や値引きとして各品目に割り振ります。</div>
       </div>
+      <details id="recOcrDetails" style="display:none;margin-bottom:14px;">
+        <summary style="font-size:13px;font-weight:800;cursor:pointer;">OCRの読み取り結果（原文）</summary>
+        <pre id="recOcrRaw" style="white-space:pre-wrap;word-break:break-all;font-size:12px;background:#FFF;border:2px solid #111;padding:10px;margin:8px 0 0;max-height:240px;overflow:auto;"></pre>
+      </details>
       <div class="grid-2">
         <button class="btn" id="recCancelBtn">やめる</button>
         <button class="btn btn-black" id="recSaveBtn">保存する</button>
@@ -556,6 +567,7 @@
     theme: "yellow", anchorDate: _todayKey, breakdownMode: "month", breakdownMonth: _todayKey.slice(0, 7),
     selectedDayFilter: null, selectedTlDay: _now.getDay(), gcalEvents: [], notifications: { weekly: true, daily: false },
     rules: [],
+    janCache: {}, apiKeys: { yahoo: "", rakuten: "" },
     gamanLogs: [],
     records: [],
     timeline: []
@@ -579,6 +591,8 @@
       if (kept.length !== state[key].length) { state[key] = kept; changed = true; }
     });
     if (!Array.isArray(state.gcalEvents)) { state.gcalEvents = []; changed = true; }
+    if (!state.janCache || typeof state.janCache !== "object" || Array.isArray(state.janCache)) { state.janCache = {}; changed = true; }
+    if (!state.apiKeys || typeof state.apiKeys !== "object") { state.apiKeys = { yahoo: "", rakuten: "" }; changed = true; }
     if (!/^\d{4}-\d{2}$/.test(state.breakdownMonth || "")) { state.breakdownMonth = _todayKey.slice(0, 7); changed = true; }
     if (changed) saveState();
   })();
@@ -813,6 +827,34 @@
       }
     });
     body.append(permBtn, testBtn);
+    const apiHead = document.createElement("div");
+    apiHead.style.cssText = "font-size:15px;font-weight:900;margin:18px 0 8px;";
+    apiHead.textContent = "JAN検索API（任意）";
+    body.appendChild(apiHead);
+    const apiNote = document.createElement("p");
+    apiNote.style.cssText = "font-size:12px;font-weight:600;margin:0 0 10px;line-height:1.6;";
+    apiNote.textContent = "無料のYahoo!ショッピングAPIのappidを登録すると、JANコードから商品名が見つかる率が大きく上がります。キーはこの端末の中だけに保存されます。";
+    body.appendChild(apiNote);
+    if (!state.apiKeys) state.apiKeys = { yahoo: "", rakuten: "" };
+    [["yahoo", "Yahoo!ショッピング appid"], ["rakuten", "楽天市場 applicationId"]].forEach(([key, label]) => {
+      const field = document.createElement("div");
+      field.className = "field";
+      const lab = document.createElement("label");
+      lab.textContent = label;
+      const input = document.createElement("input");
+      input.className = "input";
+      input.type = "text";
+      input.autocomplete = "off";
+      input.placeholder = "未設定でも検索できます";
+      input.value = state.apiKeys[key] || "";
+      input.addEventListener("change", () => {
+        state.apiKeys[key] = input.value.trim();
+        saveState();
+        showToast(state.apiKeys[key] ? "APIキーを保存したよ" : "APIキーを消したよ");
+      });
+      field.append(lab, input);
+      body.appendChild(field);
+    });
     document.getElementById("modalBackdrop").classList.add("open");
     document.getElementById("thY").onclick = () => { applyTheme("yellow"); renderAll(); document.getElementById("modalBackdrop").classList.remove("open"); };
     document.getElementById("thM").onclick = () => { applyTheme("mono"); renderAll(); document.getElementById("modalBackdrop").classList.remove("open"); };
@@ -876,18 +918,250 @@
       ? `「${rule.name}」は直近7日で${cnt}回買っています（週${rule.limit}回まで）。あと${left}回で上限です。`
       : `「${rule.name}」は直近7日で${cnt}回買っていて、週${rule.limit}回の上限に達しています。ここはがまんのチャンス！`;
   }
+  /* ---------- JAN商品名検索 ----------
+     カスケード: ローカルキャッシュ → Open*Facts(キー不要・CORS可) →
+     Yahoo/楽天(ユーザーが設定したキーのみ) → JANCODE DATABASE(CORSプロキシ経由スクレイピング)。
+     どこで失敗しても手入力・保存は止めない。取得した名前は未信頼データとして .value/textContent のみで扱う。 */
+  let janAutoName = "";      // 自動入力した商品名（ユーザーが書き換えたら上書きしない判定用）
+  let janLookupToken = 0;
+
+  function janCheckDigitValid(code) {
+    const s = String(code || "").replace(/\D/g, "");
+    if (!/^\d{8}$|^\d{13}$/.test(s)) return false;
+    const digits = s.split("").map(Number);
+    const check = digits.pop();
+    // EAN-13: 左から 1,3,1,3… / EAN-8: 左から 3,1,3,1…
+    const firstWeight = s.length === 13 ? 1 : 3;
+    let sum = 0;
+    digits.forEach((d, i) => { sum += d * (i % 2 === 0 ? firstWeight : 4 - firstWeight); });
+    return (10 - (sum % 10)) % 10 === check;
+  }
+  function fetchWithTimeout(url, options, ms) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 6000) : null;
+    const opts = Object.assign({}, options || {});
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts).finally(() => { if (timer) clearTimeout(timer); });
+  }
+  function janCacheGet(code) {
+    if (state.janCache && state.janCache[code] && state.janCache[code].name) {
+      return Object.assign({ source: "前回の記録" }, state.janCache[code]);
+    }
+    // 自分の保存済み記録からも学習する（janCode付き品目）
+    for (const r of state.records || []) {
+      for (const i of r.items || []) {
+        if (i.janCode === code && i.name) {
+          return { name: i.name, category: i.category || "", price: i.price, shop: r.shop || "", source: "前回の記録" };
+        }
+      }
+    }
+    return null;
+  }
+  function janCacheSet(code, entry) {
+    if (!code || !entry || !entry.name) return;
+    if (!state.janCache || typeof state.janCache !== "object") state.janCache = {};
+    state.janCache[code] = {
+      name: String(entry.name).slice(0, 80),
+      category: CATEGORIES.includes(entry.category) ? entry.category : "",
+      price: Number.isFinite(entry.price) && entry.price > 0 ? Math.round(entry.price) : null,
+      shop: entry.shop ? String(entry.shop).slice(0, 40) : ""
+    };
+    saveState();
+  }
+  const toHalfWidth = (s) => String(s || "").replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, " ");
+  function composeProductName(brand, name, quantity) {
+    const parts = [];
+    const b = toHalfWidth(brand).trim(), n = toHalfWidth(name).trim(), q = toHalfWidth(quantity).trim();
+    if (b && n && !n.toLowerCase().includes(b.toLowerCase())) parts.push(b);
+    if (n) parts.push(n);
+    else if (b) parts.push(b);
+    let out = parts.join(" ");
+    if (q && out && !out.replace(/\s/g, "").toLowerCase().includes(q.replace(/\s/g, "").toLowerCase())) out += " " + q;
+    return out.replace(/\s+/g, " ").trim().slice(0, 80);
+  }
+  function categoryFromTags(tags, hostKind) {
+    const t = (tags || []).join(" ").toLowerCase();
+    if (hostKind === "beauty" || /(beauty|cosmetic|skin|hair|makeup|perfume)/.test(t)) return "服・美容";
+    if (/(household|cleaning|detergent|hygiene|paper|kitchen|laundry)/.test(t)) return "日用品";
+    if (hostKind === "food" || /(beverage|drink|snack|food|chocolate|candy|coffee|tea|juice|dairy|meat|fish|vegetable|fruit|bread|noodle|rice)/.test(t)) return "お菓子・飲み物";
+    return "";
+  }
+  async function lookupOpenFacts(code) {
+    const hosts = [
+      { host: "world.openfoodfacts.org", kind: "food", label: "Open Food Facts" },
+      { host: "world.openproductsfacts.org", kind: "products", label: "Open Products Facts" },
+      { host: "world.openbeautyfacts.org", kind: "beauty", label: "Open Beauty Facts" }
+    ];
+    const fields = "product_name,product_name_ja,brands,quantity,categories_tags";
+    const results = await Promise.all(hosts.map(async (h) => {
+      try {
+        const res = await fetchWithTimeout(`https://${h.host}/api/v2/product/${code}.json?fields=${fields}`, {}, 6000);
+        if (!res.ok) return null;
+        const json = await res.json();
+        if (!json || json.status !== 1 || !json.product) return null;
+        const p = json.product;
+        const name = composeProductName(p.brands, p.product_name_ja || p.product_name, p.quantity);
+        if (!name) return null;
+        return { name, category: categoryFromTags(p.categories_tags, h.kind), source: h.label, ja: !!p.product_name_ja };
+      } catch (e) { return null; }
+    }));
+    const hits = results.filter(Boolean);
+    if (!hits.length) return null;
+    hits.sort((a, b) => (b.ja ? 1 : 0) - (a.ja ? 1 : 0));
+    return hits[0];
+  }
+  async function lookupYahoo(code) {
+    const appid = state.apiKeys && state.apiKeys.yahoo;
+    if (!appid) return null;
+    const url = `https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?appid=${encodeURIComponent(appid)}&jan_code=${encodeURIComponent(code)}&results=1`;
+    const res = await fetchWithTimeout(url, {}, 6000);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const hit = json && json.hits && json.hits[0];
+    if (!hit || !hit.name) return null;
+    return {
+      name: toHalfWidth(hit.name).replace(/\s+/g, " ").trim().slice(0, 80),
+      price: Number(hit.price) > 0 ? Math.round(Number(hit.price)) : null,
+      source: "Yahoo!ショッピング"
+    };
+  }
+  async function lookupRakuten(code) {
+    const appId = state.apiKeys && state.apiKeys.rakuten;
+    if (!appId) return null;
+    const url = `https://app.rakuten.co.jp/services/api/IchibaItem/Search/20170706?format=json&applicationId=${encodeURIComponent(appId)}&keyword=${encodeURIComponent(code)}&hits=1`;
+    const res = await fetchWithTimeout(url, {}, 6000);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const item = json && json.Items && json.Items[0] && json.Items[0].Item;
+    if (!item || !item.itemName) return null;
+    return {
+      name: toHalfWidth(item.itemName).replace(/\s+/g, " ").trim().slice(0, 80),
+      price: Number(item.itemPrice) > 0 ? Math.round(Number(item.itemPrice)) : null,
+      source: "楽天市場"
+    };
+  }
+  function parseJancodeHtml(html, code) {
+    try {
+      const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+      const boxes = doc.querySelectorAll(".result-box");
+      for (const box of boxes) {
+        const title = box.querySelector(".title");
+        const desc = box.querySelector(".description");
+        if (title && title.textContent.includes(code) && desc) {
+          const name = toHalfWidth(desc.textContent).replace(/\s+/g, " ").trim();
+          if (name) return name.slice(0, 80);
+        }
+      }
+      // フォールバック: 本文テキストから「JANコード:{code} 商品名」を拾う
+      const text = toHalfWidth(doc.body ? doc.body.textContent : "").replace(/[ \t]+/g, " ");
+      const m = text.match(new RegExp("JANコード\\s*[:：]?\\s*" + code + "\\s+([^\\n]{2,80})"));
+      if (m) {
+        const name = m[1].trim().replace(/\s*(JANコード|検索結果).*$/, "").trim();
+        if (name && !/一覧|番号から探す/.test(name)) return name.slice(0, 80);
+      }
+    } catch (e) { /* 解析失敗は未ヒット扱い */ }
+    return null;
+  }
+  async function lookupJancode(code) {
+    const target = `https://www.jancode.xyz/code/?q=${code}`;
+    const proxies = [
+      "https://api.allorigins.win/raw?url=" + encodeURIComponent(target),
+      "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(target),
+      "https://cors.eu.org/" + target
+    ];
+    for (const url of proxies) {
+      try {
+        const res = await fetchWithTimeout(url, {}, 6000);
+        if (!res.ok) continue;
+        const name = parseJancodeHtml(await res.text(), code);
+        if (name) return { name, source: "JANCODE DATABASE" };
+      } catch (e) { /* 次のプロキシへ */ }
+    }
+    return null;
+  }
+  async function lookupJanProduct(code, force) {
+    if (!force) {
+      const cached = janCacheGet(code);
+      if (cached) return cached;
+    }
+    const off = await lookupOpenFacts(code).catch(() => null);
+    if (off) return off;
+    if (state.apiKeys && state.apiKeys.yahoo) {
+      const y = await lookupYahoo(code).catch(() => null);
+      if (y) return y;
+    }
+    if (state.apiKeys && state.apiKeys.rakuten) {
+      const r = await lookupRakuten(code).catch(() => null);
+      if (r) return r;
+    }
+    return lookupJancode(code).catch(() => null);
+  }
+  function setJanLookupStatus(text, showExternal) {
+    const el = $("janLookupStatus");
+    if (el) el.textContent = text || "";
+    const btn = $("janExternalBtn");
+    if (btn) btn.style.display = showExternal ? "" : "none";
+  }
+  async function runJanLookup(code, force) {
+    code = String(code || "").replace(/\D/g, "");
+    if (!code) { setJanLookupStatus("", false); return; }
+    const token = ++janLookupToken;
+    const valid = janCheckDigitValid(code);
+    setJanLookupStatus(valid ? "商品名を検索中…" : "チェックデジットが合わないよ。読み取りミスかも。検索中…", false);
+    let result = null;
+    try { result = await lookupJanProduct(code, force); } catch (e) { result = null; }
+    if (token !== janLookupToken) return; // 古い検索結果は捨てる
+    if ($("janCode").value.replace(/\D/g, "") !== code) return;
+    if (!result) {
+      setJanLookupStatus(
+        (valid ? "" : "チェックデジットが合わないよ。数字を確認してね。") +
+        "商品名が見つからなかったよ。手入力してね（保存すると次回から自動で出るよ）",
+        true
+      );
+      return;
+    }
+    // ユーザーが入力済みの名前は上書きしない（自動入力分・空欄のみ更新）
+    const nameEl = $("janName");
+    if (!nameEl.value.trim() || nameEl.value === janAutoName) {
+      nameEl.value = result.name;
+      janAutoName = result.name;
+    }
+    if (result.category && CATEGORIES.includes(result.category)) $("janCat").value = result.category;
+    if (result.price && !$("janPrice").value) $("janPrice").value = result.price;
+    if (result.shop && !$("janShop").value) $("janShop").value = result.shop;
+    janCacheSet(code, result);
+    setJanLookupStatus(
+      `${result.source}で見つかったよ` + (valid ? "" : "（ただしチェックデジット不一致。数字を確認してね）"),
+      false
+    );
+    updateJanWarn();
+  }
+
   function openJanForm(data) {
+    data = data || {};
     populateJanSelects();
-    $("janCodeLabel").textContent = data.code ? `JAN ${data.code}` : "JAN（手入力）";
+    $("janCode").value = data.code || "";
     $("janName").value = data.name || "";
+    janAutoName = "";
     $("janPrice").value = data.price != null ? data.price : "";
     $("janShop").value = data.shop || "";
     if (data.category && CATEGORIES.includes(data.category)) $("janCat").value = data.category;
     const rule = data.ruleId ? state.rules.find(r => r.id === data.ruleId) : matchRule(data.name || "", $("janCat").value);
     $("janRule").value = rule ? rule.id : "";
+    setJanLookupStatus("", false);
     showCapture("jan");
     updateJanWarn();
+    if (data.code) runJanLookup(data.code, false);
   }
+  $("janLookupBtn").addEventListener("click", () => {
+    const code = $("janCode").value.replace(/\D/g, "");
+    if (!code) { showToast("JANコードを入力してね"); return; }
+    runJanLookup(code, true);
+  });
+  $("janExternalBtn").addEventListener("click", () => {
+    const code = $("janCode").value.replace(/\D/g, "");
+    if (code) window.open("https://www.jancode.xyz/code/?q=" + encodeURIComponent(code), "_blank", "noopener");
+  });
   $("janName").addEventListener("input", updateJanWarn);
   $("janCat").addEventListener("change", updateJanWarn);
   $("janRule").addEventListener("change", updateJanWarn);
@@ -899,10 +1173,13 @@
     if (!Number.isFinite(price) || price <= 0) { showToast("金額を入力してね"); return; }
     const category = $("janCat").value;
     const rule = effectiveJanRule();
+    const code = $("janCode").value.replace(/\D/g, "");
+    const shop = $("janShop").value.trim();
     state.records.unshift({
-      id: "t" + Date.now(), shop: $("janShop").value.trim() || "（店舗未入力）", datetime: nowLocal(),
-      items: [{ name, price, category, ruleId: rule ? rule.id : "", impulse: !!rule }]
+      id: "t" + Date.now(), shop: shop || "（店舗未入力）", datetime: nowLocal(),
+      items: [{ name, price, category, ruleId: rule ? rule.id : "", impulse: !!rule, janCode: code }]
     });
+    if (code) janCacheSet(code, { name, category, price, shop });
     saveState(); showCapture("launcher"); renderAll(); showToast("記録を保存したよ");
   });
   $("janGamanWinBtn").addEventListener("click", () => {
@@ -916,6 +1193,354 @@
     });
     saveState(); showCapture("launcher"); renderAll(); showToast(`がまん記録 +${yen(amount)}`);
   });
+
+  /* ---------- レシート解析 ----------
+     方針: 正規化 → 行分類(ヘッダ/品目/小計・税・合計/支払い) → 品目抽出 →
+     合計との照合スコア。お預り・お釣り等は合計にも品目にも絶対に入れない。 */
+  const REC_EXCLUDE_PAY = /(お預り|お預かり|預り金|お釣り|おつり|釣銭|現金|クレジット|デビット|カード支払|電子マネー|PayPay|paypay|楽天ペイ|d払い|au\s?PAY|ポイント|残高|チャージ|領収金額|収入印紙|お支払方法|支払方法|承認番号|伝票番号)/;
+  const REC_META = /(TEL|電話|住所|〒|登録番号|インボイス|適格請求書|レジ|担当|責任者|取引番号|伝票|会員|https?:|www\.|営業時間|ありがとう|またのご来店|またお越し|お越しください|お客様控え|再発行|店舗コード|事業者番号|法人番号)/i;
+  const REC_TOTAL = /(お買上金額|お買い上げ金額|お買上げ金額|合計金額|お会計|総計|請求金額|お支払金額|支払金額|合計|TOTAL)/i;
+  const REC_SUBTOTAL = /(小計|SUBTOTAL)/i;
+  const REC_DISCOUNT_TOTAL = /(合計値引|値引合計|割引合計|合計割引)/;
+  const REC_TAX_LINE = /(消費税|内税|外税|税額|対象額|対象金額|\d+%対象|税率|課税対象)/;
+  const REC_DISCOUNT_ITEM = /(値引|割引|クーポン|特売値引|まとめ買い)/;
+  const REC_COUNT_LINE = /(合計点数|お買上点数|買上点数|点数合計|合計数量|購入点数)/;
+
+  function normalizeReceiptLine(line) {
+    let s = toHalfWidth(String(line || ""));
+    s = s.replace(/[￥¥\\]/g, "¥").replace(/[▲△]/g, "-").replace(/[−–—]/g, "-").replace(/\t/g, " ");
+    s = s.replace(/(\d)\s*,\s*(\d)/g, "$1,$2"); // 1 , 280 のような分断を戻す
+    return s.replace(/[ ]{2,}/g, " ").trim();
+  }
+  // 数字らしいトークンの中だけ OCR の文字化けを直す（品名には触らない）
+  function fixNumericToken(tok) {
+    if (!/^[¥]?-?[0-9OoIl|ZzSsBbGgq.,]+円?$/.test(tok)) return tok;
+    if (!/[0-9¥]/.test(tok)) return tok;
+    return tok.replace(/O|o/g, "0").replace(/l|I|\|/g, "1").replace(/Z|z/g, "2")
+      .replace(/S|s/g, "5").replace(/B/g, "8").replace(/g|q/g, "9");
+  }
+  function parsePriceToken(tok) {
+    if (tok == null) return null;
+    let s = fixNumericToken(String(tok).trim()).replace(/[¥円\s]/g, "");
+    const neg = s.startsWith("-");
+    s = s.replace(/^-/, "");
+    if (/^\d{1,3}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, "");       // 1.280 / 1,280
+    else if (/^\d+[.,]\d{1,2}$/.test(s)) s = s.split(/[.,]/)[0];           // 小数部は切り捨て
+    else s = s.replace(/[.,]/g, "");
+    if (!/^\d+$/.test(s)) return null;
+    const v = Number(s);
+    return neg ? -v : v;
+  }
+  // 行末の価格を取る。戻り値 {name, price} / 価格だけの行は name="" / 無ければ null
+  function extractTrailingPrice(line) {
+    const tokens = line.split(" ");
+    if (tokens.length) {
+      const last = tokens[tokens.length - 1].replace(/[※*軽]$/, "");
+      const v = parsePriceToken(last);
+      if (v != null && /[0-9]/.test(last) && Math.abs(v) >= 1 && Math.abs(v) < 1000000) {
+        // 末尾が「2点」「300g」のような数量・容量なら価格ではない
+        if (!/(点|個|g|kg|ml|mL|L)$/.test(last)) {
+          return { name: tokens.slice(0, -1).join(" ").trim(), price: v };
+        }
+      }
+    }
+    const m = line.match(/^(.*?)¥\s*(-?[0-9OoIl|ZzSsBbGgq][0-9OoIl|ZzSsBbGgq.,]*)\s*円?\s*[※*軽]?\s*$/);
+    if (m) {
+      const v = parsePriceToken(m[2]);
+      if (v != null && Math.abs(v) >= 1 && Math.abs(v) < 1000000) return { name: m[1].trim(), price: v };
+    }
+    return null;
+  }
+  function cleanItemName(name) {
+    return String(name || "")
+      .replace(/^[※*・\-=_\s]+/, "").replace(/[※*軽]\s*$/, "")
+      .replace(/\s+/g, " ").trim().slice(0, 40);
+  }
+  function isPlausibleItemName(name) {
+    if (!name || name.length < 1) return false;
+    if (/^[\d\s.,¥円\-*※]+$/.test(name)) return false;          // 数字・記号だけ
+    if (/^\d{8,13}$/.test(name.replace(/\s/g, ""))) return false; // JANコード行
+    if (REC_META.test(name) || REC_EXCLUDE_PAY.test(name)) return false;
+    return true;
+  }
+  function parseReceiptDate(lines) {
+    let date = "", time = "";
+    for (const line of lines) {
+      if (!date) {
+        let m = line.match(/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/) ||
+                line.match(/(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日/);
+        if (m) date = `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`;
+        else if ((m = line.match(/(令和|平成)\s*(\d{1,2})年\s*(\d{1,2})月\s*(\d{1,2})日/))) {
+          const y = (m[1] === "令和" ? 2018 : 1988) + Number(m[2]);
+          date = `${y}-${String(m[3]).padStart(2, "0")}-${String(m[4]).padStart(2, "0")}`;
+        }
+      }
+      if (!time) {
+        const tm = line.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?:\s|$)/);
+        if (tm && /(年|\/|-|\d{1,2}:\d{2})/.test(line)) time = `${String(tm[1]).padStart(2, "0")}:${tm[2]}`;
+      }
+      if (date && time) break;
+    }
+    return date ? `${date}T${time || "12:00"}` : "";
+  }
+  function parseReceiptLines(rawLines) {
+    const lines = (rawLines || []).map(normalizeReceiptLine).filter(Boolean);
+    const result = {
+      shop: "", datetime: parseReceiptDate(lines), items: [],
+      paidTotal: null, subtotal: null, tax: null, discountTotal: 0,
+      taxMode: "", score: 0, residual: null
+    };
+    let inTotals = false;   // 小計・合計以降は品目を拾わない
+    let pendingName = "";   // 価格が次行に来る品名の折り返し
+    let totalCandidates = [];
+    const pushItem = (name, price) => {
+      name = cleanItemName(name);
+      if (!isPlausibleItemName(name)) return false;
+      if (!Number.isFinite(price) || price === 0 || Math.abs(price) >= 1000000) return false;
+      if (result.items.length >= 60) return false;
+      result.items.push({ name, price: Math.round(price), category: guessCategory(name), impulse: !!matchRule(name, "") });
+      return true;
+    };
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      if (/^[-=*_・.]{3,}$/.test(line)) continue;                       // 区切り線
+      if (REC_COUNT_LINE.test(line)) { pendingName = ""; continue; }
+      const trailing = extractTrailingPrice(line);
+      const linePrice = trailing ? trailing.price : null;
+
+      // --- 支払い系（お預り・お釣り等）は最優先で除外 ---
+      if (REC_EXCLUDE_PAY.test(line)) {
+        if (!inTotals && linePrice != null && linePrice < 0 && REC_DISCOUNT_ITEM.test(line)) {
+          pushItem(cleanItemName(trailing.name) || "値引", linePrice);
+        } else {
+          inTotals = true;
+        }
+        pendingName = ""; continue;
+      }
+
+      // --- 合計値引 ---
+      if (REC_DISCOUNT_TOTAL.test(line)) {
+        if (linePrice != null) result.discountTotal += Math.abs(linePrice);
+        inTotals = true; pendingName = ""; continue;
+      }
+      // --- 小計 ---
+      if (REC_SUBTOTAL.test(line)) {
+        if (linePrice != null) result.subtotal = linePrice;
+        inTotals = true; pendingName = ""; continue;
+      }
+      // --- 税（対象額と税額が同行のことがある: 8%対象 1,000 税 74） ---
+      if (REC_TAX_LINE.test(line) && !/税込|税別/.test(line.replace(/内税|外税/g, ""))) {
+        const taxMatch = line.match(/(?:消費税等?|税額|税)\s*[:：]?\s*¥?\s*(-?[\d.,]+)\s*円?/);
+        let v = taxMatch ? parsePriceToken(taxMatch[1]) : null;
+        if (v == null && /(消費税|税額)/.test(line)) v = linePrice;
+        if (v != null && v > 0 && v < 100000) {
+          if (/対象/.test(line)) {
+            if (!result._taxParts) result._taxParts = [];
+            result._taxParts.push(v);
+          } else if (result.tax == null) {
+            result.tax = v;
+          }
+        }
+        pendingName = ""; continue;
+      }
+      // --- 合計（候補を集めて後で優先順位付け） ---
+      if (REC_TOTAL.test(line) && !REC_DISCOUNT_TOTAL.test(line)) {
+        if (linePrice != null && linePrice > 0) {
+          let priority = 1;
+          if (/(お買上金額|お買い上げ金額|お買上げ金額)/.test(line)) priority = 5;
+          else if (/(合計金額|お会計|請求金額|お支払金額)/.test(line)) priority = 4;
+          else if (/総計/.test(line)) priority = 3;
+          else if (/税込/.test(line)) priority = 3;
+          totalCandidates.push({ value: linePrice, priority, idx });
+        }
+        inTotals = true; pendingName = ""; continue;
+      }
+      if (inTotals) { pendingName = ""; continue; }
+
+      // --- ここから品目エリア ---
+      if (REC_META.test(line)) { continue; }
+      if (/^\d{4}[\/\-.]/.test(line) || /(令和|平成)\d+年/.test(line)) continue; // 日付行
+      if (/^\d{8,13}$/.test(line.replace(/\s/g, ""))) continue;                  // JANコードだけの行
+      if (/^(領収書|領収証|レシート|明細書|お買上明細|売上票)$/.test(line)) continue;
+
+      // 店名: 最初の「数字で始まらない・価格で終わらない」行
+      if (!result.shop && !result.items.length && !trailing && line.length >= 2 && !/^\d/.test(line)) {
+        result.shop = line.slice(0, 40);
+        continue;
+      }
+
+      // 数量パターン: @150×2 / 150円×2 / 単価150×2（行末価格の有無どちらも）
+      const qtyUnit = line.match(/(?:@|単価)\s*¥?\s*([\d.,]+)\s*円?\s*[×xX*]\s*(\d+)\s*(?:点|個)?/) ||
+                      line.match(/([\d.,]+)\s*円\s*[×xX*]\s*(\d+)\s*(?:点|個)?/);
+      if (qtyUnit) {
+        const unit = parsePriceToken(qtyUnit[1]);
+        const qty = Number(qtyUnit[2]);
+        let namePart = cleanItemName(line.slice(0, qtyUnit.index));
+        const total = linePrice != null && trailing && trailing.name.includes(qtyUnit[0].slice(0, 3)) ? linePrice
+          : (unit != null && qty > 0 ? unit * qty : linePrice);
+        if (!namePart && pendingName) { namePart = pendingName; pendingName = ""; }
+        if (namePart && total != null && total > 0) {
+          pushItem(qty > 1 ? `${namePart} ×${qty}` : namePart, total);
+          continue;
+        }
+      }
+      // 値引・割引（品目エリア）: 負の調整行として保持
+      if (linePrice != null && /^(値引|割引|クーポン|特売値引|まとめ買い値引|値引額|割引額)/.test(cleanItemName(trailing.name) || line)) {
+        const nm = cleanItemName(trailing.name) || "値引";
+        pushItem(nm, -Math.abs(linePrice));
+        pendingName = "";
+        continue;
+      }
+      if (trailing) {
+        let name = cleanItemName(trailing.name);
+        // 「商品名 ×2 300」「商品名 2点 300」
+        const qtyOnly = name.match(/^(.*?)\s*(?:[×xX*]\s*(\d+)|(\d+)\s*(?:点|個))$/);
+        if (qtyOnly && qtyOnly[1]) {
+          const qty = Number(qtyOnly[2] || qtyOnly[3]);
+          name = qty > 1 ? `${cleanItemName(qtyOnly[1])} ×${qty}` : cleanItemName(qtyOnly[1]);
+        }
+        if (!name && pendingName) { name = pendingName; pendingName = ""; }
+        else if (pendingName && name && (name.length <= 6 || /^\d/.test(name))) {
+          name = `${pendingName} ${name}`; pendingName = "";   // 折り返しの続き
+        } else {
+          pendingName = "";
+        }
+        if (name) { pushItem(name, trailing.price); continue; }
+        continue; // 価格だけの行で品名が無いものは捨てる
+      }
+      // 価格なし行: 次行の価格と組になる候補（メタ・店名らしき行は除く）
+      if (isPlausibleItemName(line) && line.length >= 2 && result.shop) {
+        pendingName = cleanItemName(line);
+      }
+    }
+    if (result._taxParts && result._taxParts.length) {
+      result.tax = result._taxParts.reduce((a, b) => a + b, 0);
+    }
+    delete result._taxParts;
+    // 合計の決定: 優先度が高く、後ろの方に出たもの
+    if (totalCandidates.length) {
+      totalCandidates.sort((a, b) => (b.priority - a.priority) || (b.idx - a.idx));
+      result.paidTotal = totalCandidates[0].value;
+    }
+    const itemsSum = result.items.reduce((a, i) => a + i.price, 0);
+    if (result.paidTotal == null) {
+      if (result.subtotal != null && result.tax != null && result.subtotal + result.tax > result.subtotal) {
+        // 小計+税 が払った額らしい場合のみ（内税表示と区別がつかない時は小計を優先）
+        result.paidTotal = itemsSum === result.subtotal ? result.subtotal : result.subtotal + result.tax;
+      } else if (result.subtotal != null) result.paidTotal = result.subtotal;
+      else if (result.items.length) result.paidTotal = itemsSum - result.discountTotal;
+    }
+    // 税モード判定
+    if (result.paidTotal != null && result.subtotal != null) {
+      if (result.paidTotal > result.subtotal && result.tax != null &&
+          Math.abs(result.subtotal + result.tax - result.paidTotal) <= 2) result.taxMode = "excluded";
+      else if (result.paidTotal === result.subtotal) result.taxMode = "included";
+    }
+    // 照合スコア（OCR候補の選択用）
+    const residuals = [];
+    if (result.subtotal != null) residuals.push(Math.abs(itemsSum - result.discountTotal - result.subtotal));
+    if (result.paidTotal != null) {
+      residuals.push(Math.abs(itemsSum - result.discountTotal - result.paidTotal));
+      residuals.push(Math.abs(Math.round((itemsSum - result.discountTotal) * 1.08) - result.paidTotal));
+      residuals.push(Math.abs(Math.round((itemsSum - result.discountTotal) * 1.10) - result.paidTotal));
+    }
+    result.residual = residuals.length ? Math.min(...residuals) : null;
+    result.score = result.items.filter(i => i.price > 0).length * 15
+      - (result.residual == null ? 60 : Math.min(result.residual, 500) * 2)
+      + (result.shop ? 5 : 0) + (result.datetime ? 5 : 0)
+      + (result.paidTotal != null ? 10 : 0);
+    return result;
+  }
+  function guessCategory(name) {
+    const n = String(name || "");
+    if (/(牛乳|卵|パン|米|肉|魚|野菜|果物|豆腐|納豆|ヨーグルト|チーズ|弁当|おにぎり|サラダ|惣菜|麺|うどん|そば|ラーメン|パスタ|調味料|醤油|味噌|油|塩|砂糖|小麦粉|冷凍)/.test(n)) return "日用品";
+    if (/(シャンプー|石鹸|洗剤|ティッシュ|トイレット|歯磨|化粧|美容|服|靴|タオル|電池|文具|ノート|ペン)/.test(n)) return "日用品";
+    if (/(コーヒー|カフェ|ラテ|紅茶)/.test(n) && /(店|カフェ)/.test(n)) return "外食・カフェ";
+    return "お菓子・飲み物";
+  }
+  function parseReceiptText(text) {
+    return parseReceiptLines(String(text || "").split(/\r?\n/));
+  }
+  // OCR の words/lines（bbox・confidence付き）から行を再構成する
+  function linesFromOcrData(data) {
+    if (!data) return [];
+    const words = [];
+    const collect = (arr) => (arr || []).forEach(w => {
+      if (w && w.text && w.bbox) words.push(w);
+    });
+    if (Array.isArray(data.words) && data.words.length) collect(data.words);
+    else if (Array.isArray(data.lines)) data.lines.forEach(l => collect(l.words));
+    if (!words.length) return null;
+    const usable = words.filter(w => {
+      const conf = typeof w.confidence === "number" ? w.confidence : 100;
+      // 数値位置の低信頼ゴミだけ落とす（品名は残す）
+      if (conf < 25 && /^[\d¥.,\-]+$/.test(w.text.trim())) return false;
+      return w.text.trim().length > 0;
+    });
+    usable.sort((a, b) => (a.bbox.y0 - b.bbox.y0) || (a.bbox.x0 - b.bbox.x0));
+    const rows = [];
+    for (const w of usable) {
+      const cy = (w.bbox.y0 + w.bbox.y1) / 2;
+      const h = Math.max(1, w.bbox.y1 - w.bbox.y0);
+      let row = rows.find(r => Math.abs(r.cy - cy) <= Math.max(h, r.h) * 0.6);
+      if (!row) { row = { cy, h, words: [] }; rows.push(row); }
+      row.words.push(w);
+      row.cy = row.words.reduce((a, x) => a + (x.bbox.y0 + x.bbox.y1) / 2, 0) / row.words.length;
+    }
+    rows.sort((a, b) => a.cy - b.cy);
+    return rows.map(row => {
+      const ws = row.words.slice().sort((a, b) => a.bbox.x0 - b.bbox.x0);
+      let out = "";
+      ws.forEach((w, i) => {
+        const t = w.text.trim();
+        if (!t) return;
+        if (i === 0 || !out) { out = t; return; }
+        const prev = out.slice(-1), next = t.slice(0, 1);
+        const jp = /[぀-ヿ一-鿿]/;
+        out += (jp.test(prev) && jp.test(next)) ? t : " " + t;
+      });
+      return out;
+    }).filter(Boolean);
+  }
+  function parseOcrData(data) {
+    const fromWords = linesFromOcrData(data);
+    const candidates = [];
+    if (fromWords && fromWords.length) candidates.push(parseReceiptLines(fromWords));
+    if (data && data.text) candidates.push(parseReceiptText(data.text));
+    if (!candidates.length) return parseReceiptText("");
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0];
+  }
+  // 差額を品目へ比例配分（最大剰余法）。保存後の合計が target とぴったり一致する。
+  function allocateDiff(items, target) {
+    const positives = items.filter(i => i.price > 0);
+    if (!positives.length || !Number.isFinite(target)) return items.slice();
+    const sumPos = positives.reduce((a, i) => a + i.price, 0);
+    const diff = Math.round(target) - sumPos;
+    if (diff === 0) return positives.map(i => Object.assign({}, i));
+    let result = positives.map(i => {
+      const raw = i.price + diff * (i.price / sumPos);
+      return { item: i, value: Math.floor(raw), frac: raw - Math.floor(raw) };
+    });
+    let remainder = Math.round(target) - result.reduce((a, r) => a + r.value, 0);
+    const order = result.slice().sort((a, b) => b.frac - a.frac);
+    let k = 0;
+    while (remainder > 0 && order.length) { order[k % order.length].value += 1; remainder--; k++; }
+    while (remainder < 0 && order.length) {
+      const r = order[k % order.length];
+      if (r.value > 1) { r.value -= 1; remainder++; }
+      k++;
+      if (k > order.length * 10000) break;
+    }
+    // 1円未満になった品目は1円に丸め、最大の品目から差し引いて合計を保つ
+    result.forEach(r => { if (r.value < 1) r.value = 1; });
+    let over = result.reduce((a, r) => a + r.value, 0) - Math.round(target);
+    if (over !== 0) {
+      const biggest = result.slice().sort((a, b) => b.value - a.value)[0];
+      if (biggest && biggest.value - over >= 1) biggest.value -= over;
+    }
+    return result.map(r => Object.assign({}, r.item, { price: r.value }));
+  }
 
   /* レシートフォーム */
   function addRecItemRow(item) {
@@ -960,16 +1585,31 @@
     }));
   }
   function updateRecDiff() {
-    const itemsTotal = collectRecItems().reduce((a, i) => a + (Number.isFinite(i.price) ? i.price : 0), 0);
+    const items = collectRecItems();
+    const itemsTotal = items.reduce((a, i) => a + (Number.isFinite(i.price) ? i.price : 0), 0);
     const paid = Math.round(Number($("recPaidTotal").value));
     if (!Number.isFinite(paid) || $("recPaidTotal").value === "") {
       $("recDiffNote").textContent = `品目の合計は ${yen(itemsTotal)} です。支払った合計を入力してね。`;
       return;
     }
     const diff = paid - itemsTotal;
-    $("recDiffNote").textContent = diff === 0
-      ? "品目の合計とぴったり合っています。"
-      : `品目の合計との差 ${yen(diff)} は、税や値引きとして各品目に割り振ります。`;
+    if (diff === 0) {
+      $("recDiffNote").textContent = "品目の合計とぴったり合っています。";
+      return;
+    }
+    const taxLike = diff > 0 && itemsTotal > 0 &&
+      (recTaxMode === "excluded" ||
+       Math.abs(diff - itemsTotal * 0.08) <= Math.max(2, itemsTotal * 0.01) ||
+       Math.abs(diff - itemsTotal * 0.10) <= Math.max(2, itemsTotal * 0.01));
+    if (taxLike) {
+      $("recDiffNote").textContent = `差 ${yen(diff)} は消費税分らしいよ。税込合計との差は消費税分として、各品目に割り振って保存します。`;
+      return;
+    }
+    if (Math.abs(diff) > 300 && Math.abs(diff) > paid * 0.2) {
+      $("recDiffNote").textContent = `差 ${yen(diff)} が大きいので確認してね。品目の読み取り漏れや金額ミスがないか見てから保存しよう（保存はできます）。`;
+      return;
+    }
+    $("recDiffNote").textContent = `品目の合計との差 ${yen(diff)} は、税や値引きとして各品目に割り振って、合計がぴったり合うように保存します。`;
   }
   function openReceiptForm(data) {
     data = data || {};
@@ -979,6 +1619,12 @@
     const items = data.items && data.items.length ? data.items : [{}];
     items.forEach(it => addRecItemRow(it));
     $("recPaidTotal").value = data.paidTotal != null ? data.paidTotal : "";
+    recTaxMode = data.taxMode || "";
+    recAutoFilled = false;
+    const rawEl = $("recOcrRaw");
+    if (rawEl) rawEl.textContent = data.rawText || "";
+    const details = $("recOcrDetails");
+    if (details) details.style.display = data.rawText ? "" : "none";
     showCapture("receipt");
     updateRecDiff();
   }
@@ -989,8 +1635,16 @@
   $("recSaveBtn").addEventListener("click", () => {
     const shop = $("recShop").value.trim();
     if (!shop) { showToast("店舗を入力してね"); return; }
-    const items = collectRecItems().filter(i => i.name && Number.isFinite(i.price) && i.price > 0);
-    if (!items.length) { showToast("品目を1つ以上入力してね"); return; }
+    const allItems = collectRecItems().filter(i => i.name && Number.isFinite(i.price) && i.price !== 0);
+    if (!allItems.some(i => i.price > 0)) { showToast("品目を1つ以上入力してね"); return; }
+    const itemsTotal = allItems.reduce((a, i) => a + i.price, 0);
+    const paidEntered = $("recPaidTotal").value !== "" && Number.isFinite(Number($("recPaidTotal").value));
+    const paid = paidEntered ? Math.round(Number($("recPaidTotal").value)) : null;
+    const target = paid != null && paid > 0 ? paid : itemsTotal;
+    // 値引き行（負）を吸収しつつ、保存後の合計が支払額とぴったり一致するよう配分
+    const items = allocateDiff(allItems, target);
+    const diff = paid != null ? paid - itemsTotal : 0;
+    const bigDiff = paid != null && Math.abs(diff) > 300 && Math.abs(diff) > paid * 0.2;
     state.records.unshift({
       id: "t" + Date.now(), shop, datetime: $("recDatetime").value || nowLocal(),
       items: items.map(i => {
@@ -998,7 +1652,8 @@
         return { name: i.name, price: i.price, category: i.category, ruleId: rule ? rule.id : "", impulse: i.impulse || !!rule };
       })
     });
-    saveState(); showCapture("launcher"); renderAll(); showToast("記録を保存したよ");
+    saveState(); showCapture("launcher"); renderAll();
+    showToast(bigDiff ? "保存したよ。合計との差が大きかったので、後で確認してね" : "記録を保存したよ");
   });
 
   /* カメラ・ファイル読取 */
@@ -1333,32 +1988,160 @@
       document.head.appendChild(script);
     });
   }
-  function parseReceiptText(text) {
-    const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    const result = { shop: "", datetime: "", items: [], paidTotal: null };
-    const num = (str) => { const m = String(str).replace(/,/g, "").match(/\d+/g); return m ? Number(m[m.length - 1]) : null; };
-    for (const line of lines) {
-      if (!result.shop && line.length >= 2 && !/^\d/.test(line) && !/(合計|小計|領収|レシート)/.test(line)) result.shop = line.slice(0, 40);
-      const dm = line.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[^\d]+(\d{1,2}):(\d{2}))?/);
-      if (dm && !result.datetime) {
-        result.datetime = `${dm[1]}-${String(dm[2]).padStart(2, "0")}-${String(dm[3]).padStart(2, "0")}T${String(dm[4] || 12).padStart(2, "0")}:${dm[5] || "00"}`;
-      }
-      if (/(合計|お会計|総額|TOTAL)/i.test(line)) { const v = num(line); if (v) result.paidTotal = v; }
+  /* ----- レシート画像の前処理 -----
+     グレースケール → パーセンタイルでコントラスト伸長 → (A) Sauvola適応二値化 / (B) そのまま。
+     幅1800〜2200pxへ拡縮し、白い余白24pxを付ける。2候補をOCRして照合スコアの良い方を採用。 */
+  async function decodeImageBitmap(file) {
+    if (typeof createImageBitmap === "function") {
+      try { return await createImageBitmap(file); } catch (e) { /* fall through */ }
     }
-    for (const line of lines) {
-      if (/(合計|小計|税|お釣|現金|クレジット|ポイント|領収|電話|TEL|住所|日時|値引|割引)/i.test(line)) continue;
-      if (/^\d{4}[\/\-]/.test(line)) continue;
-      const m = line.match(/^(.*?)[\s　]*[¥￥]?\s*([0-9][0-9,]*)\s*円?\s*$/);
-      if (!m) continue;
-      const name = m[1].replace(/^[*＊・\s]+/, "").trim();
-      const price = Number(m[2].replace(/,/g, ""));
-      if (name.length >= 1 && !/^\d+$/.test(name) && price >= 10 && price < 100000 && result.items.length < 20) {
-        result.items.push({ name: name.slice(0, 40), price, category: CATEGORIES[2], impulse: !!matchRule(name, "") });
-      }
-    }
-    if (result.paidTotal == null && result.items.length) result.paidTotal = result.items.reduce((a, i) => a + i.price, 0);
-    return result;
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = url;
+      });
+      return img;
+    } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
+  function preprocessReceiptImage(bitmap) {
+    const srcW = bitmap.width || bitmap.naturalWidth;
+    const srcH = bitmap.height || bitmap.naturalHeight;
+    if (!srcW || !srcH) throw new Error("bad-image");
+    const targetW = srcW < 1800 ? 1800 : Math.min(srcW, 2200);
+    const scale = targetW / srcW;
+    const w = Math.round(srcW * scale), h = Math.round(srcH * scale);
+    const base = document.createElement("canvas");
+    base.width = w; base.height = h;
+    const bctx = base.getContext("2d", { willReadFrequently: true });
+    bctx.drawImage(bitmap, 0, 0, w, h);
+    const img = bctx.getImageData(0, 0, w, h);
+    const px = img.data;
+    const gray = new Uint8ClampedArray(w * h);
+    const hist = new Uint32Array(256);
+    for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+      const g = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+      gray[p] = g; hist[g]++;
+    }
+    // 2% / 98% パーセンタイルでコントラスト伸長
+    const total = w * h;
+    let lo = 0, hi = 255, acc = 0;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * 0.02) { lo = v; break; } }
+    acc = 0;
+    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.02) { hi = v; break; } }
+    if (hi - lo < 30) { lo = Math.max(0, lo - 15); hi = Math.min(255, hi + 15); }
+    const stretched = new Uint8ClampedArray(w * h);
+    for (let p = 0; p < total; p++) {
+      stretched[p] = Math.max(0, Math.min(255, Math.round((gray[p] - lo) * 255 / Math.max(1, hi - lo))));
+    }
+    const makeCanvas = (values) => {
+      const margin = 24;
+      const c = document.createElement("canvas");
+      c.width = w + margin * 2; c.height = h + margin * 2;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, c.width, c.height);
+      const out = ctx.createImageData(w, h);
+      for (let p = 0, i = 0; p < total; p++, i += 4) {
+        out.data[i] = out.data[i + 1] = out.data[i + 2] = values[p];
+        out.data[i + 3] = 255;
+      }
+      ctx.putImageData(out, margin, margin);
+      return c;
+    };
+    // Sauvola 適応二値化（積分画像で局所平均・標準偏差）
+    const binarized = (() => {
+      const integral = new Float64Array((w + 1) * (h + 1));
+      const integralSq = new Float64Array((w + 1) * (h + 1));
+      for (let y = 0; y < h; y++) {
+        let rowSum = 0, rowSumSq = 0;
+        for (let x = 0; x < w; x++) {
+          const v = stretched[y * w + x];
+          rowSum += v; rowSumSq += v * v;
+          integral[(y + 1) * (w + 1) + x + 1] = integral[y * (w + 1) + x + 1] + rowSum;
+          integralSq[(y + 1) * (w + 1) + x + 1] = integralSq[y * (w + 1) + x + 1] + rowSumSq;
+        }
+      }
+      const rectSum = (table, x0, y0, x1, y1) =>
+        table[y1 * (w + 1) + x1] - table[y0 * (w + 1) + x1] - table[y1 * (w + 1) + x0] + table[y0 * (w + 1) + x0];
+      const win = Math.max(15, Math.round(w / 60)) | 1; // 奇数
+      const half = Math.floor(win / 2);
+      const k = 0.2, R = 128;
+      const out = new Uint8ClampedArray(total);
+      for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - half), y1 = Math.min(h, y + half + 1);
+        for (let x = 0; x < w; x++) {
+          const x0 = Math.max(0, x - half), x1 = Math.min(w, x + half + 1);
+          const n = (x1 - x0) * (y1 - y0);
+          const mean = rectSum(integral, x0, y0, x1, y1) / n;
+          const variance = Math.max(0, rectSum(integralSq, x0, y0, x1, y1) / n - mean * mean);
+          const std = Math.sqrt(variance);
+          const threshold = mean * (1 + k * (std / R - 1));
+          out[y * w + x] = stretched[y * w + x] < threshold ? 0 : 255;
+        }
+      }
+      return out;
+    })();
+    return [makeCanvas(binarized), makeCanvas(stretched)];
+  }
+  async function runReceiptOcr(file, token) {
+    const Tesseract = await loadTesseract();
+    let variants = null;
+    try {
+      const bitmap = await decodeImageBitmap(file);
+      variants = preprocessReceiptImage(bitmap);
+      if (bitmap.close) bitmap.close();
+    } catch (e) { variants = null; }
+    const inputs = variants && variants.length ? variants : [file];
+    let worker = null;
+    const recognize = async (input) => {
+      if (worker) {
+        const { data } = await worker.recognize(input);
+        return data;
+      }
+      const { data } = await Tesseract.recognize(input, "jpn+eng");
+      return data;
+    };
+    try {
+      if (typeof Tesseract.createWorker === "function") {
+        worker = await Tesseract.createWorker("jpn+eng");
+        if (worker.setParameters) {
+          await worker.setParameters({
+            tessedit_pageseg_mode: "6",
+            preserve_interword_spaces: "1"
+          });
+        }
+      }
+      showToast("レシートを読み取り中…（画像を整えています）");
+      const dataA = await recognize(inputs[0]);
+      if (token !== ocrToken) return null;
+      let best = parseOcrData(dataA);
+      let bestRaw = (dataA && dataA.text) || "";
+      const paid = best.paidTotal;
+      const tolerance = paid ? Math.max(10, paid * 0.02) : 10;
+      const needsRetry = inputs.length > 1 &&
+        (best.items.filter(i => i.price > 0).length < 1 ||
+         best.residual == null || best.residual > tolerance);
+      if (needsRetry) {
+        showToast("読み取りをもう一度試しています…");
+        const dataB = await recognize(inputs[1]);
+        if (token !== ocrToken) return null;
+        const parsedB = parseOcrData(dataB);
+        if (parsedB.score > best.score) {
+          best = parsedB;
+          bestRaw = (dataB && dataB.text) || bestRaw;
+        }
+      }
+      best.rawText = bestRaw;
+      return best;
+    } finally {
+      if (worker && worker.terminate) { try { await worker.terminate(); } catch (e) { /* ignore */ } }
+    }
+  }
+  let recTaxMode = "";
+  let recAutoFilled = false;
   async function processCapturedFile(file) {
     if (!file) return;
     if (captureMode === "jan") {
@@ -1376,17 +2159,24 @@
     openReceiptForm({});
     showToast("レシートを読み取り中…そのまま手入力もできるよ");
     try {
-      const Tesseract = await loadTesseract();
-      const { data } = await Tesseract.recognize(file, "jpn+eng");
-      if (token !== ocrToken) return;
-      const parsed = parseReceiptText(data && data.text);
-      if (parsed.shop) $("recShop").value = parsed.shop;
+      const parsed = await runReceiptOcr(file, token);
+      if (!parsed || token !== ocrToken) return;
+      if (parsed.shop && !$("recShop").value) $("recShop").value = parsed.shop;
       if (parsed.datetime) $("recDatetime").value = parsed.datetime;
       if (parsed.items.length) {
-        $("recItemsContainer").innerHTML = "";
-        parsed.items.forEach(it => addRecItemRow(it));
+        const existing = collectRecItems().filter(i => i.name || i.price);
+        if (!existing.length || recAutoFilled) {
+          $("recItemsContainer").innerHTML = "";
+          parsed.items.forEach(it => addRecItemRow(it));
+          recAutoFilled = true;
+        }
       }
-      if (parsed.paidTotal != null) $("recPaidTotal").value = parsed.paidTotal;
+      if (parsed.paidTotal != null && !$("recPaidTotal").value) $("recPaidTotal").value = parsed.paidTotal;
+      recTaxMode = parsed.taxMode || "";
+      const rawEl = $("recOcrRaw");
+      if (rawEl) rawEl.textContent = parsed.rawText || "";
+      const details = $("recOcrDetails");
+      if (details) details.style.display = parsed.rawText ? "" : "none";
       updateRecDiff();
       showToast(parsed.items.length ? "読み取ったよ。内容を確認してね" : "品目を読み取れなかったので手入力してね");
     } catch (e) {
@@ -1565,6 +2355,8 @@
   });
 
   function renderAll() { renderHome(); renderBreakdown(); renderReduce(); renderReport(); renderTimeline(); }
+  // 純粋関数のテスト用フック（UIからは使わない）
+  window.GamanCho = { parseReceiptText, parseReceiptLines, parseOcrData, allocateDiff, janCheckDigitValid, parseJancodeHtml, lookupJanProduct };
   populateJanSelects();
   populateRuleCat();
   if ("serviceWorker" in navigator) {
