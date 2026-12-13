@@ -567,7 +567,7 @@
     theme: "yellow", anchorDate: _todayKey, breakdownMode: "month", breakdownMonth: _todayKey.slice(0, 7),
     selectedDayFilter: null, selectedTlDay: _now.getDay(), gcalEvents: [], notifications: { weekly: true, daily: false },
     rules: [],
-    janCache: {}, apiKeys: { yahoo: "", rakuten: "" },
+    janCache: {}, apiKeys: { yahoo: "", rakuten: "", proxy: "" },
     gamanLogs: [],
     records: [],
     timeline: []
@@ -592,7 +592,8 @@
     });
     if (!Array.isArray(state.gcalEvents)) { state.gcalEvents = []; changed = true; }
     if (!state.janCache || typeof state.janCache !== "object" || Array.isArray(state.janCache)) { state.janCache = {}; changed = true; }
-    if (!state.apiKeys || typeof state.apiKeys !== "object") { state.apiKeys = { yahoo: "", rakuten: "" }; changed = true; }
+    if (!state.apiKeys || typeof state.apiKeys !== "object") { state.apiKeys = { yahoo: "", rakuten: "", proxy: "" }; changed = true; }
+    if (typeof state.apiKeys.proxy !== "string") { state.apiKeys.proxy = ""; changed = true; }
     if (!/^\d{4}-\d{2}$/.test(state.breakdownMonth || "")) { state.breakdownMonth = _todayKey.slice(0, 7); changed = true; }
     if (changed) saveState();
   })();
@@ -833,10 +834,10 @@
     body.appendChild(apiHead);
     const apiNote = document.createElement("p");
     apiNote.style.cssText = "font-size:12px;font-weight:600;margin:0 0 10px;line-height:1.6;";
-    apiNote.textContent = "無料のYahoo!ショッピングAPIのappidを登録すると、JANコードから商品名が見つかる率が大きく上がります。キーはこの端末の中だけに保存されます。";
+    apiNote.textContent = "無料のYahoo!ショッピングAPIのappidを登録すると、JANコードから商品名が見つかる率が大きく上がります。ただしYahoo!・楽天・JANCODE DATABASEはブラウザからの直接取得をCORSでブロックするので、安定して使うには下のCORSプロキシURLも必要です。リポジトリ同梱の cors-proxy-worker.js を無料のCloudflare Workerに貼ってデプロイし、そのURLを入れてください。appidはあなたのプロキシを通ります（自分のWorkerなので第三者には渡りません）。キーとプロキシURLはこの端末の中だけに保存されます。";
     body.appendChild(apiNote);
-    if (!state.apiKeys) state.apiKeys = { yahoo: "", rakuten: "" };
-    [["yahoo", "Yahoo!ショッピング appid"], ["rakuten", "楽天市場 applicationId"]].forEach(([key, label]) => {
+    if (!state.apiKeys) state.apiKeys = { yahoo: "", rakuten: "", proxy: "" };
+    [["yahoo", "Yahoo!ショッピング appid"], ["rakuten", "楽天市場 applicationId"], ["proxy", "CORSプロキシURL"]].forEach(([key, label]) => {
       const field = document.createElement("div");
       field.className = "field";
       const lab = document.createElement("label");
@@ -845,12 +846,12 @@
       input.className = "input";
       input.type = "text";
       input.autocomplete = "off";
-      input.placeholder = "未設定でも検索できます";
+      input.placeholder = key === "proxy" ? "https://xxx.workers.dev/?url={url}" : "未設定でも検索できます";
       input.value = state.apiKeys[key] || "";
       input.addEventListener("change", () => {
         state.apiKeys[key] = input.value.trim();
         saveState();
-        showToast(state.apiKeys[key] ? "APIキーを保存したよ" : "APIキーを消したよ");
+        showToast(key === "proxy" ? (state.apiKeys[key] ? "プロキシURLを保存したよ" : "プロキシURLを消したよ") : (state.apiKeys[key] ? "APIキーを保存したよ" : "APIキーを消したよ"));
       });
       field.append(lab, input);
       body.appendChild(field);
@@ -943,6 +944,16 @@
     if (ctrl) opts.signal = ctrl.signal;
     return fetch(url, opts).finally(() => { if (timer) clearTimeout(timer); });
   }
+  // Yahoo!/楽天/JANCODEはCORSヘッダを返さないため、設定された自分のプロキシ経由で取得する
+  function proxiedUrl(url) {
+    const proxy = state.apiKeys && typeof state.apiKeys.proxy === "string" ? state.apiKeys.proxy.trim() : "";
+    if (!proxy) return url;
+    if (proxy.includes("{url}")) return proxy.split("{url}").join(encodeURIComponent(url));
+    return proxy + (proxy.includes("?") ? "&url=" : "?url=") + encodeURIComponent(url);
+  }
+  function hasCustomProxy() {
+    return !!(state.apiKeys && typeof state.apiKeys.proxy === "string" && state.apiKeys.proxy.trim());
+  }
   function janCacheGet(code) {
     if (state.janCache && state.janCache[code] && state.janCache[code].name) {
       return Object.assign({ source: "前回の記録" }, state.janCache[code]);
@@ -1014,7 +1025,7 @@
     const appid = state.apiKeys && state.apiKeys.yahoo;
     if (!appid) return null;
     const url = `https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?appid=${encodeURIComponent(appid)}&jan_code=${encodeURIComponent(code)}&results=1`;
-    const res = await fetchWithTimeout(url, {}, 6000);
+    const res = await fetchWithTimeout(proxiedUrl(url), {}, 6000);
     if (!res.ok) return null;
     const json = await res.json();
     const hit = json && json.hits && json.hits[0];
@@ -1029,7 +1040,7 @@
     const appId = state.apiKeys && state.apiKeys.rakuten;
     if (!appId) return null;
     const url = `https://app.rakuten.co.jp/services/api/IchibaItem/Search/20170706?format=json&applicationId=${encodeURIComponent(appId)}&keyword=${encodeURIComponent(code)}&hits=1`;
-    const res = await fetchWithTimeout(url, {}, 6000);
+    const res = await fetchWithTimeout(proxiedUrl(url), {}, 6000);
     if (!res.ok) return null;
     const json = await res.json();
     const item = json && json.Items && json.Items[0] && json.Items[0].Item;
@@ -1065,6 +1076,7 @@
   async function lookupJancode(code) {
     const target = `https://www.jancode.xyz/code/?q=${code}`;
     const proxies = [
+      ...(hasCustomProxy() ? [proxiedUrl(target)] : []),
       "https://api.allorigins.win/raw?url=" + encodeURIComponent(target),
       "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(target),
       "https://cors.eu.org/" + target
