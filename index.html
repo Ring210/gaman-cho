@@ -180,6 +180,25 @@
     }
     .chips.shop-chips::-webkit-scrollbar { display: none; }
     .chips.shop-chips .chip { flex: 0 0 auto; white-space: nowrap; }
+    .shop-chip-type { font-size: 10px; font-weight: 900; color: var(--muted); margin-left: 5px; }
+    .shop-type-chip {
+      display: inline-block; vertical-align: 1px; margin-left: 6px;
+      background: #FFFFFF; color: #111111; border: 1.5px solid var(--border);
+      border-radius: 999px; font-size: 10px; font-weight: 900; padding: 1px 6px;
+    }
+    .fav-candidate {
+      display: block; width: 100%; text-align: left; cursor: pointer;
+      background: #FFFFFF; border: 2px solid #111111; border-radius: 4px;
+      padding: 9px 11px; margin-bottom: 8px; font: inherit;
+    }
+    .fav-candidate-name { font-size: 14px; font-weight: 900; }
+    .fav-candidate-address { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 2px; }
+    .fav-shop-row {
+      display: flex; align-items: center; gap: 8px;
+      border: 2px solid #111111; border-radius: 4px; background: #FFFFFF;
+      padding: 9px 11px; margin-bottom: 8px;
+    }
+    .fav-shop-name { font-size: 14px; font-weight: 900; flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .warn-card {
       background: #FFFFFF; border: var(--bw) solid var(--border);
       box-shadow: 5px 5px 0 #111111; padding: 16px; margin-bottom: 14px;
@@ -417,7 +436,7 @@
 
     <div id="cap-jan" style="display:none;">
       <h1 class="page-title">買う前にチェック</h1>
-      <div class="card-dashed">金額と店舗はバーコードに含まれないので、確認してください。</div>
+      <div class="card-dashed">価格はオンラインの目安を入れることがあります。金額と店舗を確認してください。</div>
       <div class="warn-card" id="janWarnBox">
         <div class="tilt-badge">ちょっと待った</div>
         <div id="janWarnText" style="font-size:15px;font-weight:800;line-height:1.6;"></div>
@@ -426,7 +445,7 @@
       <div class="field"><label id="janCodeLabel">JANコード</label>
         <div style="display:flex;gap:8px;">
           <input class="input" id="janCode" inputmode="numeric" placeholder="4901234567894" style="flex:1;" />
-          <button class="btn btn-sm" id="janLookupBtn" type="button">商品名を検索</button>
+          <button class="btn btn-sm" id="janLookupBtn" type="button">商品と価格を検索</button>
         </div>
         <div class="sub-note" id="janLookupStatus"></div>
         <button class="btn btn-sm" id="janExternalBtn" type="button" style="display:none;margin-top:6px;">JANCODE DATABASEで調べる</button>
@@ -437,7 +456,7 @@
         <select class="select" id="janCat"></select>
         <select class="select select-dark" id="janRule"></select>
       </div>
-      <div class="field"><label>店舗</label><input class="input" id="janShop" placeholder="例：コンビニ" />
+      <div class="field"><label>店舗</label><input class="input" id="janShop" placeholder="例：コンビニ" list="shopSuggestionsList" />
         <div class="shop-chips-wrap" id="janShopChipsWrap" hidden>
           <div class="shop-chips-label">よく行くお店</div>
           <div class="chips shop-chips" id="janShopChips"></div>
@@ -456,7 +475,7 @@
         <span class="ocr-status-text" id="recOcrStatusText"></span>
         <button class="btn btn-sm" id="recOcrRetryBtn" type="button" hidden>再読み取り</button>
       </div>
-      <div class="field"><label>店舗</label><input class="input" id="recShop" />
+      <div class="field"><label>店舗</label><input class="input" id="recShop" list="shopSuggestionsList" />
         <div class="shop-chips-wrap" id="recShopChipsWrap" hidden>
           <div class="shop-chips-label">よく行くお店</div>
           <div class="chips shop-chips" id="recShopChips"></div>
@@ -556,6 +575,7 @@
     <div class="grid-2"><button class="btn" id="tplStudentBtn">学生</button><button class="btn" id="tplWorkerBtn">社会人</button></div>
   </main>
 
+  <datalist id="shopSuggestionsList"></datalist>
   <nav class="bottom-nav">
     <button class="nav-item" data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg><span>ホーム</span></button>
     <button class="nav-item" data-nav="breakdown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/></svg><span>内訳</span></button>
@@ -595,6 +615,7 @@
 <script>
 (() => {
   const CATEGORIES = ["学び・本", "服・美容", "お菓子・飲み物", "日用品", "外食・カフェ", "趣味・娯楽", "交通"];
+  const SHOP_TYPES = ["コンビニ", "スーパー", "ドラッグストア", "書店", "自販機", "飲食店", "100円ショップ", "ホームセンター", "パン屋", "衣料品店", "駅・交通", "売店", "その他"];
   const DAYS_JP = ["日", "月", "火", "水", "木", "金", "土"];
   const STORAGE_KEY = "gamancho_state_v1";
   const _now = new Date();
@@ -603,7 +624,7 @@
     theme: "yellow", anchorDate: _todayKey, breakdownMode: "month", breakdownMonth: _todayKey.slice(0, 7),
     selectedDayFilter: null, selectedTlDay: _now.getDay(), gcalEvents: [], notifications: { weekly: true, daily: false },
     rules: [],
-    janCache: {}, apiKeys: { yahoo: "", rakuten: "", proxy: "" },
+    janCache: {}, apiKeys: { yahoo: "", rakuten: "", proxy: "" }, favoriteShops: [],
     gamanLogs: [],
     records: [],
     timeline: []
@@ -630,6 +651,19 @@
     if (!state.janCache || typeof state.janCache !== "object" || Array.isArray(state.janCache)) { state.janCache = {}; changed = true; }
     if (!state.apiKeys || typeof state.apiKeys !== "object") { state.apiKeys = { yahoo: "", rakuten: "", proxy: "" }; changed = true; }
     if (typeof state.apiKeys.proxy !== "string") { state.apiKeys.proxy = ""; changed = true; }
+    if (!Array.isArray(state.favoriteShops)) { state.favoriteShops = []; changed = true; }
+    else {
+      const seenShops = new Set();
+      const cleanedShops = [];
+      state.favoriteShops.forEach(entry => {
+        if (!entry || typeof entry.name !== "string") return;
+        const name = entry.name.trim().slice(0, 60);
+        if (!name || seenShops.has(name)) return;
+        seenShops.add(name);
+        cleanedShops.push({ name, type: SHOP_TYPES.includes(entry.type) ? entry.type : "その他" });
+      });
+      if (JSON.stringify(cleanedShops) !== JSON.stringify(state.favoriteShops)) { state.favoriteShops = cleanedShops; changed = true; }
+    }
     if (!/^\d{4}-\d{2}$/.test(state.breakdownMonth || "")) { state.breakdownMonth = _todayKey.slice(0, 7); changed = true; }
     if (changed) saveState();
   })();
@@ -697,7 +731,7 @@
     }
     document.getElementById("homeRecentList").innerHTML = recs.map(r => {
       const d = new Date(r.datetime), tot = r.items.reduce((a,b)=>a+b.price,0);
-      return `<div class="rec-row"><div><div class="rec-shop">${esc(r.shop)}</div><div class="rec-meta">${d.getMonth()+1}/${d.getDate()}(${DAYS_JP[d.getDay()]}) ${esc(r.items.map(i=>i.name).join("、"))}</div></div><div class="rec-right">${r.items.some(i=>i.impulse)?`<span class="badge-impulse">衝動</span>`:""}<span class="rec-price">${yen(tot)}</span></div></div>`;
+      return `<div class="rec-row"><div><div class="rec-shop">${esc(r.shop)}${r.shopType ? `<span class="shop-type-chip">${esc(r.shopType)}</span>` : ""}</div><div class="rec-meta">${d.getMonth()+1}/${d.getDate()}(${DAYS_JP[d.getDay()]}) ${esc(r.items.map(i=>i.name).join("、"))}</div></div><div class="rec-right">${r.items.some(i=>i.impulse)?`<span class="badge-impulse">衝動</span>`:""}<span class="rec-price">${yen(tot)}</span></div></div>`;
     }).join("");
   }
   function renderBreakdown() {
@@ -835,6 +869,7 @@
     document.getElementById("modalTitle").textContent = "設定";
     const body = document.getElementById("modalBody");
     body.innerHTML = `<div style="display:grid;gap:8px;"><button class="btn" id="thY">黄色（標準）</button><button class="btn" id="thM">無彩色</button><button class="btn" id="thB">ブルー</button></div>`;
+    appendFavoriteShopsSettings(body);
     const notifHead = document.createElement("div");
     notifHead.style.cssText = "font-size:15px;font-weight:900;margin:18px 0 8px;";
     notifHead.textContent = "通知";
@@ -893,7 +928,7 @@
     body.appendChild(apiHead);
     const apiNote = document.createElement("p");
     apiNote.style.cssText = "font-size:12px;font-weight:600;margin:0 0 10px;line-height:1.6;";
-    apiNote.textContent = "無料のYahoo!ショッピングAPIのappidを登録すると、JANコードから商品名が見つかる率が大きく上がります。ただしYahoo!・楽天・JANCODE DATABASEはブラウザからの直接取得をCORSでブロックするので、安定して使うには下のCORSプロキシURLも必要です。リポジトリ同梱の cors-proxy-worker.js を無料のCloudflare Workerに貼ってデプロイし、そのURLを入れてください。appidはあなたのプロキシを通ります（自分のWorkerなので第三者には渡りません）。キーとプロキシURLはこの端末の中だけに保存されます。";
+    apiNote.textContent = "無料のYahoo!ショッピングAPIのappidを登録すると、JANコードから商品名と価格の目安が見つかる率が大きく上がります。ただしYahoo!・楽天・JANCODE DATABASEはブラウザからの直接取得をCORSでブロックするので、安定して使うには下のCORSプロキシURLも必要です。リポジトリ同梱の cors-proxy-worker.js を無料のCloudflare Workerに貼ってデプロイし、そのURLを入れてください。appidはあなたのプロキシを通ります（自分のWorkerなので第三者には渡りません）。キーとプロキシURLはこの端末の中だけに保存されます。";
     body.appendChild(apiNote);
     if (!state.apiKeys) state.apiKeys = { yahoo: "", rakuten: "", proxy: "" };
     [["yahoo", "Yahoo!ショッピング appid"], ["rakuten", "楽天市場 applicationId"], ["proxy", "CORSプロキシURL"]].forEach(([key, label]) => {
@@ -962,38 +997,351 @@
     $("cap-jan").style.display = which === "jan" ? "" : "none";
     $("cap-receipt").style.display = which === "receipt" ? "" : "none";
   }
-  /* よく行くお店: 記録の店舗を頻度順（同数は最近使った順）に並べる */
-  function frequentShops(limit) {
+  /* よく行くお店: 事前登録（favoriteShops）を先に、次に記録の店舗を頻度順で出す */
+  function frequentShopEntries(limit) {
     const map = new Map();
     (state.records || []).forEach(r => {
       const shop = String(r.shop || "").trim();
       if (!shop || shop === "（店舗未入力）") return;
-      const cur = map.get(shop) || { shop, count: 0, latest: "" };
+      const cur = map.get(shop) || { name: shop, type: "", count: 0, latest: "" };
       cur.count++;
-      if (String(r.datetime || "") > cur.latest) cur.latest = String(r.datetime || "");
+      if (String(r.datetime || "") > cur.latest) {
+        cur.latest = String(r.datetime || "");
+        if (SHOP_TYPES.includes(r.shopType)) cur.type = r.shopType;
+      } else if (!cur.type && SHOP_TYPES.includes(r.shopType)) {
+        cur.type = r.shopType;
+      }
       map.set(shop, cur);
     });
     return Array.from(map.values())
       .sort((a, b) => (b.count - a.count) || b.latest.localeCompare(a.latest))
-      .slice(0, limit || 8)
-      .map(e => e.shop);
+      .slice(0, limit || 8);
+  }
+  function frequentShops(limit) {
+    return frequentShopEntries(limit).map(e => e.name);
+  }
+  function favoriteShopEntries() {
+    return (Array.isArray(state.favoriteShops) ? state.favoriteShops : [])
+      .filter(e => e && typeof e.name === "string" && e.name.trim())
+      .map(e => ({ name: e.name.trim(), type: SHOP_TYPES.includes(e.type) ? e.type : "その他", registered: true }));
+  }
+  function shopSuggestions(limit) {
+    const max = limit || 8;
+    const registered = favoriteShopEntries();
+    const registeredNames = new Set(registered.map(e => e.name));
+    const frequent = frequentShopEntries(Math.max(max, 8))
+      .filter(e => !registeredNames.has(e.name))
+      .map(e => ({ name: e.name, type: e.type || "", registered: false }));
+    return registered.concat(frequent).slice(0, max);
+  }
+  function shopTypeForName(name) {
+    const target = String(name || "").trim();
+    if (!target) return "";
+    const hit = favoriteShopEntries().find(e => e.name === target);
+    return hit ? hit.type : "";
+  }
+  function inferShopTypeFromName(name) {
+    const n = String(name || "");
+    if (/(自販機|自動販売機)/.test(n)) return "自販機";
+    if (/(セブン|ローソン|ファミリーマート|ファミマ|ミニストップ|デイリーヤマザキ|ニューデイズ|NewDays)/i.test(n)) return "コンビニ";
+    if (/(ダイソー|セリア|キャンドゥ|100円ショップ|百均)/.test(n)) return "100円ショップ";
+    if (/(ゲンキー|スギ薬局|ウエルシア|マツモトキヨシ|マツキヨ|ドラッグ|薬局)/.test(n)) return "ドラッグストア";
+    if (/(バロー|平和堂|イオン|マックスバリュ|カネスエ|ヤマナカ|アオキスーパー|スーパー|食品館)/.test(n)) return "スーパー";
+    if (/(書店|ブック|本屋)/.test(n)) return "書店";
+    if (/(ホームセンター|カインズ|コーナン|DCM)/i.test(n)) return "ホームセンター";
+    if (/(ベーカリー|パン屋)/.test(n)) return "パン屋";
+    if (/駅$/.test(n.trim())) return "駅・交通";
+    return "";
+  }
+  function inferShopType(category, type, name) {
+    const c = String(category || "").toLowerCase();
+    const t = String(type || "").toLowerCase();
+    let inferred = "";
+    if (t === "convenience") inferred = "コンビニ";
+    else if (t === "supermarket" || t === "grocery") inferred = "スーパー";
+    else if (t === "books" || t === "bookshop") inferred = "書店";
+    else if (t === "chemist" || t === "drugstore" || t === "pharmacy") inferred = "ドラッグストア";
+    else if (t === "vending_machine") inferred = "自販機";
+    else if (t === "variety_store" || t === "discount") inferred = "100円ショップ";
+    else if (t === "doityourself" || t === "hardware") inferred = "ホームセンター";
+    else if (["cafe", "restaurant", "fast_food", "bar", "pub", "food_court"].includes(t)) inferred = "飲食店";
+    else if (t === "bakery") inferred = "パン屋";
+    else if (t === "clothes" || t === "clothing" || t === "shoes") inferred = "衣料品店";
+    else if ((c === "railway" && t === "station") || t === "bus_station" || t === "tram_stop" || t === "subway_entrance" || (c === "public_transport" && t === "station")) inferred = "駅・交通";
+    else if (t === "kiosk" || t === "newsagent") inferred = "売店";
+    return inferred || inferShopTypeFromName(name) || "その他";
+  }
+  let janCategoryTouched = false;
+  function applyShopTypeSuggestion(inputId, type) {
+    // 自販機だけはカテゴリの推測がほぼ確実なので、未操作のときだけ入れる
+    if (inputId === "janShop" && type === "自販機" && !janCategoryTouched) {
+      const cat = $("janCat");
+      if (cat && CATEGORIES.includes("お菓子・飲み物")) cat.value = "お菓子・飲み物";
+    }
   }
   function renderShopChips() {
-    const shops = frequentShops(8);
+    const shops = shopSuggestions(8);
+    const datalist = $("shopSuggestionsList");
+    if (datalist) {
+      datalist.innerHTML = "";
+      // datalistは候補を多めに出す（登録済み＋よく行く店）
+      shopSuggestions(Math.max(8, favoriteShopEntries().length + 8)).forEach(entry => {
+        const op = document.createElement("option");
+        op.value = entry.name;
+        if (entry.type) op.label = entry.type;
+        datalist.appendChild(op);
+      });
+    }
     [["recShopChipsWrap", "recShopChips", "recShop"],
      ["janShopChipsWrap", "janShopChips", "janShop"]].forEach(([wrapId, listId, inputId]) => {
       const wrap = $(wrapId), list = $(listId), input = $(inputId);
       if (!wrap || !list || !input) return;
       list.innerHTML = "";
       wrap.hidden = !shops.length;
-      shops.forEach(shop => {
+      shops.forEach(entry => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "chip";
-        chip.textContent = shop;
-        chip.addEventListener("click", () => { input.value = shop; });
+        chip.title = entry.type ? `${entry.name}（${entry.type}）` : entry.name;
+        chip.appendChild(document.createTextNode(entry.name));
+        if (entry.type) {
+          const typeSpan = document.createElement("span");
+          typeSpan.className = "shop-chip-type";
+          typeSpan.textContent = entry.type;
+          chip.appendChild(typeSpan);
+        }
+        chip.addEventListener("click", () => {
+          input.value = entry.name;
+          applyShopTypeSuggestion(inputId, entry.type || shopTypeForName(entry.name));
+        });
         list.appendChild(chip);
       });
+    });
+  }
+  /* ---------- よく行くお店の事前登録（設定） ----------
+     店舗検索はキー不要の OpenStreetMap Nominatim。候補の名前・住所は未信頼データとして
+     textContent でのみ表示する。入力は600msデバウンスし、同じ検索語はメモリキャッシュする。 */
+  const nominatimCache = new Map();
+  function shortNominatimAddress(item) {
+    const parts = String((item && item.display_name) || "").split(",").map(x => x.trim()).filter(Boolean);
+    return parts.slice(1)
+      .filter(x => x !== "日本" && !/^\d{3}-\d{4}$/.test(x))
+      .slice(0, 3)
+      .join(" ");
+  }
+  function appendFavoriteShopsSettings(body) {
+    const head = document.createElement("div");
+    head.style.cssText = "font-size:15px;font-weight:900;margin:18px 0 8px;";
+    head.textContent = "よく行くお店";
+    body.appendChild(head);
+    const note = document.createElement("p");
+    note.style.cssText = "font-size:12px;font-weight:600;margin:0 0 10px;line-height:1.6;";
+    note.textContent = "事前に登録しておくと、レシート・JANの店舗欄で候補の先頭に出ます。店名を検索すると候補から名前と種別（コンビニ・スーパー・書店・自販機など）を自動入力できます。手入力でも登録できます。";
+    body.appendChild(note);
+
+    const searchField = document.createElement("div");
+    searchField.className = "field";
+    const searchLabel = document.createElement("label");
+    searchLabel.textContent = "店名で検索";
+    const searchInput = document.createElement("input");
+    searchInput.className = "input";
+    searchInput.id = "favShopSearch";
+    searchInput.placeholder = "例：セブン-イレブン 岐阜駅前";
+    searchInput.autocomplete = "off";
+    searchField.append(searchLabel, searchInput);
+    body.appendChild(searchField);
+
+    const status = document.createElement("div");
+    status.className = "sub-note";
+    status.id = "favShopStatus";
+    body.appendChild(status);
+    const candidates = document.createElement("div");
+    candidates.id = "favShopCandidates";
+    body.appendChild(candidates);
+
+    const grid = document.createElement("div");
+    grid.className = "grid-2";
+    const nameField = document.createElement("div");
+    nameField.className = "field";
+    nameField.style.marginBottom = "0";
+    const nameLabel = document.createElement("label");
+    nameLabel.textContent = "店舗名";
+    const nameInput = document.createElement("input");
+    nameInput.className = "input";
+    nameInput.id = "favShopName";
+    nameInput.placeholder = "店舗名";
+    nameField.append(nameLabel, nameInput);
+    const typeField = document.createElement("div");
+    typeField.className = "field";
+    typeField.style.marginBottom = "0";
+    const typeLabel = document.createElement("label");
+    typeLabel.textContent = "種別";
+    const typeSelect = document.createElement("select");
+    typeSelect.className = "select";
+    typeSelect.id = "favShopType";
+    SHOP_TYPES.forEach(t => {
+      const op = document.createElement("option");
+      op.value = t;
+      op.textContent = t;
+      typeSelect.appendChild(op);
+    });
+    typeSelect.value = "その他";
+    typeField.append(typeLabel, typeSelect);
+    grid.append(nameField, typeField);
+    body.appendChild(grid);
+
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "btn btn-black";
+    addBtn.id = "favShopAddBtn";
+    addBtn.style.marginTop = "12px";
+    addBtn.textContent = "登録する";
+    body.appendChild(addBtn);
+
+    const list = document.createElement("div");
+    list.id = "favShopList";
+    list.style.marginTop = "14px";
+    body.appendChild(list);
+
+    const attribution = document.createElement("div");
+    attribution.className = "sub-note";
+    attribution.textContent = "店舗検索: © OpenStreetMap contributors";
+    body.appendChild(attribution);
+
+    let typeAuto = true;
+    typeSelect.addEventListener("change", () => { typeAuto = false; });
+    nameInput.addEventListener("input", () => {
+      if (typeAuto || typeSelect.value === "その他") {
+        const inferred = inferShopTypeFromName(nameInput.value);
+        if (inferred) { typeSelect.value = inferred; typeAuto = true; }
+      }
+    });
+
+    function renderFavoriteList() {
+      list.innerHTML = "";
+      const entries = favoriteShopEntries();
+      if (!entries.length) {
+        const empty = document.createElement("div");
+        empty.className = "sub-note";
+        empty.textContent = "まだ登録がありません。";
+        list.appendChild(empty);
+        return;
+      }
+      entries.forEach(entry => {
+        const row = document.createElement("div");
+        row.className = "fav-shop-row";
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "fav-shop-name";
+        nameSpan.textContent = entry.name;
+        const typeChip = document.createElement("span");
+        typeChip.className = "shop-type-chip";
+        typeChip.textContent = entry.type;
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-sm";
+        delBtn.textContent = "削除";
+        delBtn.addEventListener("click", () => {
+          state.favoriteShops = (state.favoriteShops || []).filter(e => e.name !== entry.name);
+          saveState();
+          renderFavoriteList();
+          renderShopChips();
+          showToast("登録を消したよ");
+        });
+        row.append(nameSpan, typeChip, delBtn);
+        list.appendChild(row);
+      });
+    }
+    renderFavoriteList();
+
+    addBtn.addEventListener("click", () => {
+      const name = nameInput.value.trim().slice(0, 60);
+      if (!name) { showToast("店舗名を入力してね"); return; }
+      const type = SHOP_TYPES.includes(typeSelect.value) ? typeSelect.value : "その他";
+      if (!Array.isArray(state.favoriteShops)) state.favoriteShops = [];
+      const existing = state.favoriteShops.find(e => e.name === name);
+      if (existing) existing.type = type;
+      else state.favoriteShops.push({ name, type });
+      saveState();
+      renderFavoriteList();
+      renderShopChips();
+      nameInput.value = "";
+      searchInput.value = "";
+      candidates.innerHTML = "";
+      typeSelect.value = "その他";
+      typeAuto = true;
+      status.textContent = existing ? "登録済みのお店の種別を更新したよ" : "よく行くお店に登録したよ";
+      showToast(existing ? "種別を更新したよ" : "登録したよ");
+    });
+
+    let searchTimer = null;
+    let searchToken = 0;
+    function renderCandidates(items) {
+      candidates.innerHTML = "";
+      (items || []).forEach(item => {
+        const displayParts = String(item.display_name || "").split(",").map(x => x.trim()).filter(Boolean);
+        const name = String(item.name || displayParts[0] || "").trim();
+        if (!name) return;
+        const type = inferShopType(item.category, item.type, name);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fav-candidate";
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "fav-candidate-name";
+        nameSpan.textContent = name;
+        const typeChip = document.createElement("span");
+        typeChip.className = "shop-type-chip";
+        typeChip.textContent = type;
+        btn.append(nameSpan, typeChip);
+        const address = shortNominatimAddress(item);
+        if (address) {
+          const addrSpan = document.createElement("span");
+          addrSpan.className = "fav-candidate-address";
+          addrSpan.textContent = address;
+          btn.appendChild(addrSpan);
+        }
+        btn.addEventListener("click", () => {
+          nameInput.value = name;
+          typeSelect.value = type;
+          typeAuto = true;
+          status.textContent = "候補を入れたよ。確認して「登録する」を押してね";
+        });
+        candidates.appendChild(btn);
+      });
+    }
+    searchInput.addEventListener("input", () => {
+      const q = searchInput.value.trim();
+      const token = ++searchToken;
+      clearTimeout(searchTimer);
+      if (q.length < 2) {
+        candidates.innerHTML = "";
+        status.textContent = "";
+        return;
+      }
+      searchTimer = setTimeout(async () => {
+        if (token !== searchToken) return;
+        if (nominatimCache.has(q)) {
+          const cached = nominatimCache.get(q);
+          renderCandidates(cached);
+          status.textContent = cached.length ? "候補を選んでね" : "候補が見つからなかったよ。手入力でも登録できるよ";
+          return;
+        }
+        status.textContent = "店舗を検索中…";
+        try {
+          const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=8&countrycodes=jp&accept-language=ja`;
+          const res = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 8000);
+          if (!res.ok) throw new Error("nominatim");
+          const json = await res.json();
+          const items = Array.isArray(json) ? json : [];
+          nominatimCache.set(q, items);
+          if (token !== searchToken) return;
+          renderCandidates(items);
+          status.textContent = items.length ? "候補を選んでね" : "候補が見つからなかったよ。手入力でも登録できるよ";
+        } catch (e) {
+          if (token !== searchToken) return;
+          candidates.innerHTML = "";
+          status.textContent = "店舗検索できなかったよ。手入力でも登録できるよ";
+        }
+      }, 600);
     });
   }
   function effectiveJanRule() {
@@ -1012,11 +1360,13 @@
       ? `「${rule.name}」は直近7日で${cnt}回買っています（週${rule.limit}回まで）。あと${left}回で上限です。`
       : `「${rule.name}」は直近7日で${cnt}回買っていて、週${rule.limit}回の上限に達しています。ここはがまんのチャンス！`;
   }
-  /* ---------- JAN商品名検索 ----------
+  /* ---------- JAN商品・価格検索 ----------
      カスケード: ローカルキャッシュ → Open*Facts(キー不要・CORS可) →
      Yahoo/楽天(ユーザーが設定したキーのみ) → JANCODE DATABASE(CORSプロキシ経由スクレイピング)。
+     コンビニ商品はオンライン価格との差が小さいので、価格の目安も自動入力する。
      どこで失敗しても手入力・保存は止めない。取得した名前は未信頼データとして .value/textContent のみで扱う。 */
   let janAutoName = "";      // 自動入力した商品名（ユーザーが書き換えたら上書きしない判定用）
+  let janAutoPrice = "";     // 自動入力した価格（ユーザーが書き換えたら上書きしない判定用）
   let janLookupToken = 0;
 
   function janCheckDigitValid(code) {
@@ -1049,13 +1399,25 @@
   }
   function janCacheGet(code) {
     if (state.janCache && state.janCache[code] && state.janCache[code].name) {
-      return Object.assign({ source: "前回の記録" }, state.janCache[code]);
+      const entry = state.janCache[code];
+      const price = Number.isFinite(entry.price) && entry.price > 0 ? Math.round(entry.price) : null;
+      return Object.assign({}, entry, {
+        price,
+        source: "前回の記録",
+        // 保存時に覚えた価格は実際の購入価格。検索結果を覚えた場合はその取得元を保持する。
+        priceSource: price ? (entry.priceSource || "前回の購入価格") : ""
+      });
     }
     // 自分の保存済み記録からも学習する（janCode付き品目）
     for (const r of state.records || []) {
       for (const i of r.items || []) {
         if (i.janCode === code && i.name) {
-          return { name: i.name, category: i.category || "", price: i.price, shop: r.shop || "", source: "前回の記録" };
+          const price = Number.isFinite(i.price) && i.price > 0 ? Math.round(i.price) : null;
+          return {
+            name: i.name, category: i.category || "", price, shop: r.shop || "",
+            shopType: SHOP_TYPES.includes(r.shopType) ? r.shopType : "",
+            source: "前回の記録", priceSource: price ? "前回の購入価格" : ""
+          };
         }
       }
     }
@@ -1064,11 +1426,14 @@
   function janCacheSet(code, entry) {
     if (!code || !entry || !entry.name) return;
     if (!state.janCache || typeof state.janCache !== "object") state.janCache = {};
+    const price = Number.isFinite(entry.price) && entry.price > 0 ? Math.round(entry.price) : null;
     state.janCache[code] = {
       name: String(entry.name).slice(0, 80),
       category: CATEGORIES.includes(entry.category) ? entry.category : "",
-      price: Number.isFinite(entry.price) && entry.price > 0 ? Math.round(entry.price) : null,
-      shop: entry.shop ? String(entry.shop).slice(0, 40) : ""
+      price,
+      priceSource: price ? String(entry.priceSource || "前回の購入価格").slice(0, 40) : "",
+      shop: entry.shop ? String(entry.shop).slice(0, 40) : "",
+      shopType: SHOP_TYPES.includes(entry.shopType) ? entry.shopType : ""
     };
     saveState();
   }
@@ -1114,33 +1479,71 @@
     hits.sort((a, b) => (b.ja ? 1 : 0) - (a.ja ? 1 : 0));
     return hits[0];
   }
+  // まとめ買い・ケース販売などの価格を除き、単品価格の中央値を目安にする
+  function isBulkListingName(name) {
+    const n = toHalfWidth(name || "");
+    return /×\s?\d{2,}|x\s?\d{2,}(?![\d.])|\d+\s*(?:本入|個入|袋入|缶入|枚入|包入)|セット|ケース|まとめ|箱買い|箱売り|ダース/i.test(n)
+      || /(?:^|[\s【（(])\d+\s*(?:本|個|袋|缶|枚|包)(?:セット|入り|入)?(?:[\s】）)]|$)/.test(n);
+  }
+  function medianPriceFromListings(listings) {
+    const valid = (listings || [])
+      .map(x => ({ name: String(x.name || ""), price: Number(x.price) }))
+      .filter(x => Number.isFinite(x.price) && x.price > 0);
+    if (!valid.length) return null;
+    let pool = valid.filter(x => !isBulkListingName(x.name) && x.price <= 3000);
+    if (!pool.length) pool = valid.filter(x => !isBulkListingName(x.name));
+    if (!pool.length) pool = valid;
+    const prices = pool.map(x => x.price).sort((a, b) => a - b);
+    const mid = Math.floor(prices.length / 2);
+    const median = prices.length % 2 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2;
+    return Math.round(median);
+  }
+  function pickListingName(listings) {
+    const valid = (listings || []).filter(x => x && x.name);
+    const single = valid.find(x => !isBulkListingName(x.name));
+    const chosen = single || valid[0];
+    return chosen ? toHalfWidth(chosen.name).replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  }
   async function lookupYahoo(code) {
     const appid = state.apiKeys && state.apiKeys.yahoo;
     if (!appid) return null;
-    const url = `https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?appid=${encodeURIComponent(appid)}&jan_code=${encodeURIComponent(code)}&results=1`;
+    const url = `https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?appid=${encodeURIComponent(appid)}&jan_code=${encodeURIComponent(code)}&results=20`;
     const res = await fetchWithTimeout(proxiedUrl(url), {}, 6000);
     if (!res.ok) return null;
     const json = await res.json();
-    const hit = json && json.hits && json.hits[0];
-    if (!hit || !hit.name) return null;
+    const hits = json && Array.isArray(json.hits) ? json.hits : [];
+    const listings = hits.filter(h => h && h.name).map(h => ({ name: h.name, price: h.price }));
+    const name = pickListingName(listings);
+    if (!name) return null;
+    const price = medianPriceFromListings(listings);
     return {
-      name: toHalfWidth(hit.name).replace(/\s+/g, " ").trim().slice(0, 80),
-      price: Number(hit.price) > 0 ? Math.round(Number(hit.price)) : null,
+      name,
+      category: "",
+      price,
+      priceSource: price ? "Yahoo!ショッピング" : "",
       source: "Yahoo!ショッピング"
     };
   }
   async function lookupRakuten(code) {
     const appId = state.apiKeys && state.apiKeys.rakuten;
     if (!appId) return null;
-    const url = `https://app.rakuten.co.jp/services/api/IchibaItem/Search/20170706?format=json&applicationId=${encodeURIComponent(appId)}&keyword=${encodeURIComponent(code)}&hits=1`;
+    const url = `https://app.rakuten.co.jp/services/api/IchibaItem/Search/20170706?format=json&applicationId=${encodeURIComponent(appId)}&keyword=${encodeURIComponent(code)}&hits=20`;
     const res = await fetchWithTimeout(proxiedUrl(url), {}, 6000);
     if (!res.ok) return null;
     const json = await res.json();
-    const item = json && json.Items && json.Items[0] && json.Items[0].Item;
-    if (!item || !item.itemName) return null;
+    const items = json && Array.isArray(json.Items) ? json.Items : [];
+    const listings = items
+      .map(x => x && x.Item)
+      .filter(item => item && item.itemName)
+      .map(item => ({ name: item.itemName, price: item.itemPrice }));
+    const name = pickListingName(listings);
+    if (!name) return null;
+    const price = medianPriceFromListings(listings);
     return {
-      name: toHalfWidth(item.itemName).replace(/\s+/g, " ").trim().slice(0, 80),
-      price: Number(item.itemPrice) > 0 ? Math.round(Number(item.itemPrice)) : null,
+      name,
+      category: "",
+      price,
+      priceSource: price ? "楽天市場" : "",
       source: "楽天市場"
     };
   }
@@ -1185,21 +1588,40 @@
     return null;
   }
   async function lookupJanProduct(code, force) {
-    if (!force) {
-      const cached = janCacheGet(code);
-      if (cached) return cached;
+    const cached = janCacheGet(code);
+    if (!force && cached) return cached;
+    let result = await lookupOpenFacts(code).catch(() => null);
+    // 名前だけ見つかった場合も、価格が取れるAPIがあれば価格だけ補う
+    if (!result || !result.price) {
+      if (state.apiKeys && state.apiKeys.yahoo) {
+        const y = await lookupYahoo(code).catch(() => null);
+        if (y) {
+          if (!result) result = y;
+          else if (y.price) result = Object.assign({}, result, { price: y.price, priceSource: y.priceSource });
+        }
+      }
     }
-    const off = await lookupOpenFacts(code).catch(() => null);
-    if (off) return off;
-    if (state.apiKeys && state.apiKeys.yahoo) {
-      const y = await lookupYahoo(code).catch(() => null);
-      if (y) return y;
+    if (!result || !result.price) {
+      if (state.apiKeys && state.apiKeys.rakuten) {
+        const r = await lookupRakuten(code).catch(() => null);
+        if (r) {
+          if (!result) result = r;
+          else if (r.price) result = Object.assign({}, result, { price: r.price, priceSource: r.priceSource });
+        }
+      }
     }
-    if (state.apiKeys && state.apiKeys.rakuten) {
-      const r = await lookupRakuten(code).catch(() => null);
-      if (r) return r;
+    if (!result) result = await lookupJancode(code).catch(() => null);
+    if (!result) return cached;
+    // 強制再検索でも、前回の購入価格があれば価格の根拠として使う
+    if (!result.price && cached && cached.price) {
+      result = Object.assign({}, result, {
+        price: cached.price,
+        priceSource: cached.priceSource || "前回の購入価格",
+        shop: result.shop || cached.shop || "",
+        shopType: result.shopType || cached.shopType || ""
+      });
     }
-    return lookupJancode(code).catch(() => null);
+    return result;
   }
   function setJanLookupStatus(text, showExternal) {
     const el = $("janLookupStatus");
@@ -1212,7 +1634,7 @@
     if (!code) { setJanLookupStatus("", false); return; }
     const token = ++janLookupToken;
     const valid = janCheckDigitValid(code);
-    setJanLookupStatus(valid ? "商品名を検索中…" : "チェックデジットが合わないよ。読み取りミスかも。検索中…", false);
+    setJanLookupStatus(valid ? "商品と価格を検索中…" : "チェックデジットが合わないよ。読み取りミスかも。商品と価格を検索中…", false);
     let result = null;
     try { result = await lookupJanProduct(code, force); } catch (e) { result = null; }
     if (token !== janLookupToken) return; // 古い検索結果は捨てる
@@ -1220,7 +1642,7 @@
     if (!result) {
       setJanLookupStatus(
         (valid ? "" : "チェックデジットが合わないよ。数字を確認してね。") +
-        "商品名が見つからなかったよ。手入力してね（保存すると次回から自動で出るよ）",
+        "商品が見つからなかったよ。手入力してね（保存すると次回から商品と価格が自動で出るよ）",
         true
       );
       return;
@@ -1231,12 +1653,35 @@
       nameEl.value = result.name;
       janAutoName = result.name;
     }
-    if (result.category && CATEGORIES.includes(result.category)) $("janCat").value = result.category;
-    if (result.price && !$("janPrice").value) $("janPrice").value = result.price;
-    if (result.shop && !$("janShop").value) $("janShop").value = result.shop;
+    if (result.category && CATEGORIES.includes(result.category)) {
+      $("janCat").value = result.category;
+      janCategoryTouched = true; // 検索で決まった種別は店舗種別の推測で上書きしない
+    }
+    const priceEl = $("janPrice");
+    const foundPrice = Number.isFinite(result.price) && result.price > 0 ? Math.round(result.price) : null;
+    let priceFilled = false;
+    if (foundPrice && (!priceEl.value || priceEl.value === janAutoPrice)) {
+      priceEl.value = foundPrice;
+      janAutoPrice = String(foundPrice);
+      priceFilled = true;
+    }
+    if (result.shop && !$("janShop").value) {
+      $("janShop").value = result.shop;
+      applyShopTypeSuggestion("janShop", result.shopType || shopTypeForName(result.shop));
+    }
     janCacheSet(code, result);
+    let priceNote;
+    if (foundPrice && priceFilled) {
+      priceNote = result.priceSource === "前回の購入価格"
+        ? `前回の購入価格 ${yen(foundPrice)} を入れたよ`
+        : `${result.priceSource || result.source}の価格 ${yen(foundPrice)} を入れたよ（目安）`;
+    } else if (foundPrice) {
+      priceNote = `価格の目安は ${yen(foundPrice)} だよ（入力済みの金額はそのまま）`;
+    } else {
+      priceNote = "価格は見つからなかったので、金額は手入力してね";
+    }
     setJanLookupStatus(
-      `${result.source}で見つかったよ` + (valid ? "" : "（ただしチェックデジット不一致。数字を確認してね）"),
+      `${result.source}で見つかったよ。${priceNote}` + (valid ? "" : "（ただしチェックデジット不一致。数字を確認してね）"),
       false
     );
     updateJanWarn();
@@ -1249,8 +1694,11 @@
     $("janName").value = data.name || "";
     janAutoName = "";
     $("janPrice").value = data.price != null ? data.price : "";
+    janAutoPrice = "";
     $("janShop").value = data.shop || "";
-    if (data.category && CATEGORIES.includes(data.category)) $("janCat").value = data.category;
+    janCategoryTouched = !!(data.category && CATEGORIES.includes(data.category));
+    if (janCategoryTouched) $("janCat").value = data.category;
+    if (data.shop) applyShopTypeSuggestion("janShop", data.shopType || shopTypeForName(data.shop));
     const rule = data.ruleId ? state.rules.find(r => r.id === data.ruleId) : matchRule(data.name || "", $("janCat").value);
     $("janRule").value = rule ? rule.id : "";
     setJanLookupStatus("", false);
@@ -1269,7 +1717,13 @@
     if (code) window.open("https://www.jancode.xyz/code/?q=" + encodeURIComponent(code), "_blank", "noopener");
   });
   $("janName").addEventListener("input", updateJanWarn);
-  $("janCat").addEventListener("change", updateJanWarn);
+  $("janPrice").addEventListener("input", () => {
+    if ($("janPrice").value !== janAutoPrice) janAutoPrice = "";
+  });
+  $("janShop").addEventListener("input", () => {
+    applyShopTypeSuggestion("janShop", shopTypeForName($("janShop").value));
+  });
+  $("janCat").addEventListener("change", () => { janCategoryTouched = true; updateJanWarn(); });
   $("janRule").addEventListener("change", updateJanWarn);
   $("janCancelBtn").addEventListener("click", () => showCapture("launcher"));
   $("janSaveBtn").addEventListener("click", () => {
@@ -1281,11 +1735,12 @@
     const rule = effectiveJanRule();
     const code = $("janCode").value.replace(/\D/g, "");
     const shop = $("janShop").value.trim();
-    state.records.unshift({
+    const shopType = shopTypeForName(shop);
+    state.records.unshift(Object.assign({
       id: "t" + Date.now(), shop: shop || "（店舗未入力）", datetime: nowLocal(),
       items: [{ name, price, category, ruleId: rule ? rule.id : "", impulse: !!rule, janCode: code }]
-    });
-    if (code) janCacheSet(code, { name, category, price, shop });
+    }, shopType ? { shopType } : {}));
+    if (code) janCacheSet(code, { name, category, price, shop, shopType, priceSource: "前回の購入価格" });
     saveState(); showCapture("launcher"); renderAll(); showToast("記録を保存したよ");
   });
   $("janGamanWinBtn").addEventListener("click", () => {
@@ -1993,13 +2448,14 @@
        Math.abs(diff - positiveBase * 0.10) <= Math.max(2, positiveBase * 0.01));
     const items = taxEvidence ? allocateDiff(allItems, target) : allItems.map(i => Object.assign({}, i));
     const bigDiff = paid != null && Math.abs(diff) > 300 && Math.abs(diff) > paid * 0.2;
-    state.records.unshift({
+    const shopType = shopTypeForName(shop);
+    state.records.unshift(Object.assign({
       id: "t" + Date.now(), shop, datetime: $("recDatetime").value || nowLocal(),
       items: items.map(i => {
         const rule = matchRule(i.name, i.category);
         return { name: i.name, price: i.price, category: i.category, ruleId: rule ? rule.id : "", impulse: i.impulse || !!rule };
       })
-    });
+    }, shopType ? { shopType } : {}));
     saveState(); showCapture("launcher"); renderAll();
     showToast(bigDiff ? "保存したよ。合計との差が大きかったので、後で確認してね" : "記録を保存したよ");
   });
@@ -3042,7 +3498,7 @@
 
   function renderAll() { renderHome(); renderBreakdown(); renderReduce(); renderLauncherGaman(); renderReport(); renderTimeline(); renderShopChips(); }
   // 純粋関数のテスト用フック（UIからは使わない）
-  window.GamanCho = { parseReceiptText, parseReceiptLines, parseOcrData, allocateDiff, janCheckDigitValid, parseJancodeHtml, lookupJanProduct, extractShopName, frequentShops };
+  window.GamanCho = { parseReceiptText, parseReceiptLines, parseOcrData, allocateDiff, janCheckDigitValid, parseJancodeHtml, lookupJanProduct, lookupYahoo, lookupRakuten, medianPriceFromListings, isBulkListingName, extractShopName, frequentShops, shopSuggestions, inferShopType, shopTypeForName };
   populateJanSelects();
   populateRuleCat();
   if ("serviceWorker" in navigator) {
