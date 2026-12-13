@@ -1776,15 +1776,20 @@
   function ocrLinesWithHeights(data) {
     if (!data) return null;
     const words = [];
-    const collect = (arr) => (arr || []).forEach(w => {
+    const collect = arr => (arr || []).forEach(w => {
       if (w && w.text && w.bbox) words.push(w);
     });
+    // Tesseract.js v5 は通常 data.words/data.lines ではなく、
+    // output.blocks=true のとき data.blocks[].paragraphs[].lines[].words に返す。
     if (Array.isArray(data.words) && data.words.length) collect(data.words);
-    else if (Array.isArray(data.lines)) data.lines.forEach(l => collect(l.words));
+    if (!words.length && Array.isArray(data.lines)) data.lines.forEach(l => collect(l.words));
+    if (!words.length && Array.isArray(data.blocks)) {
+      data.blocks.forEach(block => (block.paragraphs || []).forEach(paragraph =>
+        (paragraph.lines || []).forEach(line => collect(line.words))));
+    }
     if (!words.length) return null;
     const usable = words.filter(w => {
       const conf = typeof w.confidence === "number" ? w.confidence : 100;
-      // 数値位置の低信頼ゴミだけ落とす（品名は残す）
       if (conf < 25 && /^[\d¥.,\-]+$/.test(w.text.trim())) return false;
       return w.text.trim().length > 0;
     });
@@ -1807,9 +1812,8 @@
         const t = w.text.trim();
         if (!t) return;
         if (i === 0 || !out) { out = t; return; }
-        const prev = out.slice(-1), next = t.slice(0, 1);
         const jp = /[぀-ヿ一-鿿]/;
-        out += (jp.test(prev) && jp.test(next)) ? t : " " + t;
+        out += (jp.test(out.slice(-1)) && jp.test(t.slice(0, 1))) ? t : " " + t;
       });
       if (out) {
         lines.push(out);
@@ -1834,18 +1838,21 @@
     candidates.sort((a, b) => b.score - a.score);
     return candidates[0];
   }
-  // 差額を品目へ比例配分（最大剰余法）。保存後の合計が target とぴったり一致する。
+  // 税額の根拠がある場合のみ、正の品目へ比例配分（最大剰余法）。負の値引行は保持する。
   function allocateDiff(items, target) {
     const positives = items.filter(i => i.price > 0);
-    if (!positives.length || !Number.isFinite(target)) return items.slice();
+    const negatives = items.filter(i => i.price <= 0);
+    if (!positives.length || !Number.isFinite(target)) return items.map(i => Object.assign({}, i));
     const sumPos = positives.reduce((a, i) => a + i.price, 0);
-    const diff = Math.round(target) - sumPos;
-    if (diff === 0) return positives.map(i => Object.assign({}, i));
-    let result = positives.map(i => {
+    const sumNeg = negatives.reduce((a, i) => a + i.price, 0);
+    const positiveTarget = Math.round(target) - sumNeg;
+    const diff = positiveTarget - sumPos;
+    if (diff === 0) return items.map(i => Object.assign({}, i));
+    const result = positives.map(i => {
       const raw = i.price + diff * (i.price / sumPos);
       return { item: i, value: Math.floor(raw), frac: raw - Math.floor(raw) };
     });
-    let remainder = Math.round(target) - result.reduce((a, r) => a + r.value, 0);
+    let remainder = positiveTarget - result.reduce((a, r) => a + r.value, 0);
     const order = result.slice().sort((a, b) => b.frac - a.frac);
     let k = 0;
     while (remainder > 0 && order.length) { order[k % order.length].value += 1; remainder--; k++; }
@@ -1855,14 +1862,16 @@
       k++;
       if (k > order.length * 10000) break;
     }
-    // 1円未満になった品目は1円に丸め、最大の品目から差し引いて合計を保つ
     result.forEach(r => { if (r.value < 1) r.value = 1; });
-    let over = result.reduce((a, r) => a + r.value, 0) - Math.round(target);
+    let over = result.reduce((a, r) => a + r.value, 0) - positiveTarget;
     if (over !== 0) {
       const biggest = result.slice().sort((a, b) => b.value - a.value)[0];
       if (biggest && biggest.value - over >= 1) biggest.value -= over;
     }
-    return result.map(r => Object.assign({}, r.item, { price: r.value }));
+    const adjusted = new Map(result.map(r => [r.item, r.value]));
+    return items.map(item => adjusted.has(item)
+      ? Object.assign({}, item, { price: adjusted.get(item) })
+      : Object.assign({}, item));
   }
 
   /* レシートフォーム */
@@ -1932,10 +1941,12 @@
       $("recDiffNote").textContent = `差 ${yen(diff)} が大きいので確認してね。品目の読み取り漏れや金額ミスがないか見てから保存しよう（保存はできます）。`;
       return;
     }
-    $("recDiffNote").textContent = `品目の合計との差 ${yen(diff)} は、税や値引きとして各品目に割り振って、合計がぴったり合うように保存します。`;
+    $("recDiffNote").textContent = `品目の合計との差 ${yen(diff)} があります。税額と判断できる根拠がない場合、品目価格は自動変更しません。原文と明細を確認してね。`;
   }
   function openReceiptForm(data) {
     data = data || {};
+    // 以前のOCR結果が、次に開いたフォームへ遅れて反映されるのを防ぐ。
+    if (typeof ocrToken !== "undefined") ocrToken++;
     $("recShop").value = data.shop || "";
     $("recDatetime").value = data.datetime || nowLocal();
     $("recItemsContainer").innerHTML = "";
@@ -1944,7 +1955,12 @@
     $("recPaidTotal").value = data.paidTotal != null ? data.paidTotal : "";
     recTaxMode = data.taxMode || "";
     recAutoFilled = false;
-    recAutoValues = { shop: "", datetime: "", paidTotal: "" };
+    // nowLocal() もフォームが用意した初期値として記録し、OCR日時で置換できるようにする。
+    recAutoValues = {
+      shop: String($("recShop").value || ""),
+      datetime: String($("recDatetime").value || ""),
+      paidTotal: String($("recPaidTotal").value || "")
+    };
     setOcrStatus("", false);
     const rawEl = $("recOcrRaw");
     if (rawEl) rawEl.textContent = data.rawText || "";
@@ -1967,9 +1983,15 @@
     const paidEntered = $("recPaidTotal").value !== "" && Number.isFinite(Number($("recPaidTotal").value));
     const paid = paidEntered ? Math.round(Number($("recPaidTotal").value)) : null;
     const target = paid != null && paid > 0 ? paid : itemsTotal;
-    // 値引き行（負）を吸収しつつ、保存後の合計が支払額とぴったり一致するよう配分
-    const items = allocateDiff(allItems, target);
     const diff = paid != null ? paid - itemsTotal : 0;
+    const positiveBase = allItems.reduce((sum, item) => sum + Math.max(0, item.price), 0);
+    // 税抜と判定済み、または差額が8%/10%の税額に近い場合だけ配分する。
+    // 大きなOCR誤読・品目欠落を「合計一致」のために勝手に価格へ転嫁しない。
+    const taxEvidence = diff > 0 && positiveBase > 0 && diff <= positiveBase * 0.12 + 2 &&
+      (recTaxMode === "excluded" ||
+       Math.abs(diff - positiveBase * 0.08) <= Math.max(2, positiveBase * 0.01) ||
+       Math.abs(diff - positiveBase * 0.10) <= Math.max(2, positiveBase * 0.01));
+    const items = taxEvidence ? allocateDiff(allItems, target) : allItems.map(i => Object.assign({}, i));
     const bigDiff = paid != null && Math.abs(diff) > 300 && Math.abs(diff) > paid * 0.2;
     state.records.unshift({
       id: "t" + Date.now(), shop, datetime: $("recDatetime").value || nowLocal(),
@@ -2335,16 +2357,33 @@
     err.stage = stage;
     return err;
   }
+  let tesseractLoadPromise = null;
   function loadTesseract() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
-    return new Promise((resolve, reject) => {
+    if (tesseractLoadPromise) return tesseractLoadPromise;
+    tesseractLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-      const timer = setTimeout(() => reject(ocrStageError("cdn")), 30000);
-      script.onload = () => { clearTimeout(timer); window.Tesseract ? resolve(window.Tesseract) : reject(ocrStageError("cdn")); };
-      script.onerror = () => { clearTimeout(timer); reject(ocrStageError("cdn")); };
+      script.async = true;
+      let settled = false;
+      const finish = (err, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (err) {
+          script.remove();
+          tesseractLoadPromise = null; // 再試行できるようにする
+          reject(err);
+        } else resolve(value);
+      };
+      const timer = setTimeout(() => finish(ocrStageError("cdn")), 30000);
+      script.onload = () => window.Tesseract
+        ? finish(null, window.Tesseract)
+        : finish(ocrStageError("cdn"));
+      script.onerror = () => finish(ocrStageError("cdn"));
       document.head.appendChild(script);
     });
+    return tesseractLoadPromise;
   }
   /* ----- レシート画像の前処理 -----
      グレースケール → パーセンタイルでコントラスト伸長 → (A) Sauvola適応二値化 / (B) そのまま。
@@ -2431,9 +2470,10 @@
     const srcW = bitmap.width || bitmap.naturalWidth;
     const srcH = bitmap.height || bitmap.naturalHeight;
     if (!srcW || !srcH) throw new Error("bad-image");
-    const targetW = srcW < 1800 ? 1800 : Math.min(srcW, 2200);
-    const scale = targetW / srcW;
-    const w = Math.round(srcW * scale), h = Math.round(srcH * scale);
+    // Sauvola の積分画像はメモリを多く使うため、Android端末向けに総画素数も制限する。
+    const upscale = srcW < 1800 ? 1800 / srcW : 1;
+    const scale = Math.min(upscale, 2200 / srcW, Math.sqrt(6000000 / (srcW * srcH)));
+    const w = Math.max(1, Math.round(srcW * scale)), h = Math.max(1, Math.round(srcH * scale));
     const base = document.createElement("canvas");
     base.width = w; base.height = h;
     const bctx = base.getContext("2d", { willReadFrequently: true });
@@ -2549,13 +2589,21 @@
     const posA = a.items.filter(i => i.price > 0);
     const posB = b.items.filter(i => i.price > 0);
     if (!posA.length || posA.length !== posB.length || posA.length > 16) return a;
+    // 同じ位置に別の商品名がある候補同士は価格を混ぜない。
+    const normName = value => toHalfWidth(String(value || "")).replace(/[\s　]/g, "").toLowerCase();
+    if (posA.some((item, i) => normName(item.name) !== normName(posB[i].name))) return a;
     const target = a.paidTotal != null ? a.paidTotal : (b.paidTotal != null ? b.paidTotal : a.subtotal);
     if (target == null) return a;
     const discount = Math.max(a.discountTotal || 0, b.discountTotal || 0);
-    const residualOf = (sum) => Math.min(
-      Math.abs(sum - discount - target),
-      Math.abs(Math.round((sum - discount) * 1.08) - target),
-      Math.abs(Math.round((sum - discount) * 1.10) - target));
+    // 品目行として認識した値引（負数）も残差計算に含める。
+    const negativeItems = a.items.reduce((sum, item) => sum + Math.min(0, item.price), 0);
+    const residualOf = (positiveSum) => {
+      const net = positiveSum + negativeItems - discount;
+      return Math.min(
+        Math.abs(net - target),
+        Math.abs(Math.round(net * 1.08) - target),
+        Math.abs(Math.round(net * 1.10) - target));
+    };
     const sumA = posA.reduce((s, i) => s + i.price, 0);
     let bestMask = 0, bestResidual = residualOf(sumA);
     const n = posA.length;
@@ -2582,66 +2630,94 @@
   }
   async function runReceiptOcr(file, token, onProgress) {
     const progress = typeof onProgress === "function" ? onProgress : () => {};
-    progress("読み取りの準備をしています…");
-    const Tesseract = await loadTesseract(); // 失敗時は stage:"cdn"
+    progress("OCRエンジンを読み込んでいます…");
+    const Tesseract = await loadTesseract();
+    if (typeof Tesseract.createWorker !== "function") throw ocrStageError("engine");
+
     let variants = null;
+    let bitmap = null;
+    let imageFallback = false;
     try {
-      const bitmap = await decodeImageBitmap(file);
+      progress("画像を補正しています…");
+      bitmap = await decodeImageBitmap(file);
       variants = preprocessReceiptImage(bitmap);
-      if (bitmap.close) bitmap.close();
-    } catch (e) { variants = null; }
-    // canvas のまま渡すと環境によって読めないことがあるため PNG Blob に変換する
-    let inputs;
-    try {
-      inputs = variants && variants.length
-        ? await Promise.all(variants.map(canvasToPngBlob)) : [file];
-    } catch (e) { throw ocrStageError("image"); }
-    let worker = null;
-    const recognize = async (input) => {
+    } catch (e) {
+      // 元画像でのOCRへフォールバックするが、状態はユーザーに表示する。
+      imageFallback = true;
+      progress("画像補正に失敗したため、元画像で読み取ります…");
+    } finally {
+      if (bitmap && bitmap.close) bitmap.close();
+    }
+    let inputs = [file];
+    if (variants && variants.length) {
       try {
-        if (worker) {
-          const { data } = await worker.recognize(input);
-          return data;
-        }
-        const { data } = await Tesseract.recognize(input, "jpn+eng");
-        return data;
-      } catch (e) { throw ocrStageError("ocr"); }
+        inputs = await Promise.all(variants.map(canvasToPngBlob));
+      } catch (e) {
+        imageFallback = true;
+        progress("PNG変換に失敗したため、元画像で読み取ります…");
+        inputs = [file];
+      }
+    }
+
+    let worker = null;
+    let initStage = "engine";
+    const recognize = async input => {
+      try {
+        // blocks=true がないと v5 の既定出力は基本的に text のみ。
+        // bbox/words を使う行再構成を有効にする。
+        const result = await worker.recognize(input, {}, { blocks: true });
+        if (!result || !result.data) throw new Error("OCR data is empty");
+        return result.data;
+      } catch (e) {
+        const err = ocrStageError("ocr");
+        err.cause = e;
+        throw err;
+      }
     };
     try {
-      if (typeof Tesseract.createWorker === "function") {
-        try {
-          worker = await Tesseract.createWorker("jpn+eng", 1, {
-            workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js",
-            corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5/tesseract-core-simd.wasm.js",
-            langPath: "https://tessdata.projectnaptha.com/4.0.0_fast",
-            logger: (m) => {
-              if (!m || token !== ocrToken) return;
-              const pct = Math.round((m.progress || 0) * 100);
-              if (m.status === "recognizing text") progress(`読み取り中… ${pct}%`);
-              else if (m.status === "loading language traineddata") progress(`言語データを読み込み中… ${pct}%`);
-              else if (m.status === "loading tesseract core") progress(`OCRエンジンを読み込み中… ${pct}%`);
-            }
-          });
-        } catch (e) { throw ocrStageError("cdn"); }
-        if (worker.setParameters) {
-          await worker.setParameters({
-            tessedit_pageseg_mode: "6",
-            preserve_interword_spaces: "1",
-            user_defined_dpi: "300"
-          });
-        }
+      try {
+        worker = await Tesseract.createWorker("jpn+eng", 1, {
+          workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js",
+          // SIMD専用ファイルを直指定しない。端末に合う4種類のcoreを選ばせる。
+          corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5",
+          langPath: "https://tessdata.projectnaptha.com/4.0.0_fast",
+          logger: m => {
+            if (!m || token !== ocrToken) return;
+            if (/language traineddata/i.test(m.status || "")) initStage = "language";
+            else if (/tesseract core/i.test(m.status || "")) initStage = "engine";
+            const pct = Math.round((m.progress || 0) * 100);
+            if (m.status === "recognizing text") progress(`読み取り中… ${pct}%`);
+            else if (/language traineddata/i.test(m.status || "")) progress(`言語データを読み込み中… ${pct}%`);
+            else if (/tesseract core/i.test(m.status || "")) progress(`OCRエンジンを読み込み中… ${pct}%`);
+          },
+          errorHandler: err => { console.error("Tesseract worker error", err); }
+        });
+      } catch (e) {
+        const err = ocrStageError(initStage === "language" ? "language" : "engine");
+        err.cause = e;
+        throw err;
       }
-      progress("読み取り中…");
+      try {
+        await worker.setParameters({
+          tessedit_pageseg_mode: "6",
+          preserve_interword_spaces: "1",
+          user_defined_dpi: "300"
+        });
+      } catch (e) {
+        const err = ocrStageError("engine"); err.cause = e; throw err;
+      }
+
+      progress("レシートを読み取っています…");
       const dataA = await recognize(inputs[0]);
       if (token !== ocrToken) return null;
       let best = parseOcrData(dataA);
-      let bestRaw = (dataA && dataA.text) || "";
-      const toleranceOf = (p) => p.paidTotal ? Math.max(10, p.paidTotal * 0.02) : 10;
-      const needsRetry = (p) =>
-        p.items.filter(i => i.price > 0).length < 1 ||
+      let bestRaw = dataA.text || "";
+      const toleranceOf = p => p.paidTotal != null ? Math.max(10, p.paidTotal * 0.02) : 10;
+      const needsRetry = p => p.items.filter(i => i.price > 0).length < 1 ||
         p.residual == null || p.residual > toleranceOf(p);
+
       if (inputs.length > 1 && needsRetry(best)) {
-        progress("読み取りをもう一度試しています…");
+        progress("別の画像補正で再読み取りしています…");
         const dataB = await recognize(inputs[1]);
         if (token !== ocrToken) return null;
         const parsedB = parseOcrData(dataB);
@@ -2649,12 +2725,11 @@
         if (merged !== best) best = merged;
         if (parsedB.score > best.score) {
           best = mergeParseItems(parsedB, best);
-          bestRaw = (dataB && dataB.text) || bestRaw;
+          bestRaw = dataB.text || bestRaw;
         }
       }
-      // まだ合計と合わない場合は PSM 4（段組み想定）で3パス目
-      if (worker && worker.setParameters && inputs.length > 1 && needsRetry(best)) {
-        progress("読み取り方を変えてもう一度試しています…");
+      if (worker.setParameters && inputs.length > 1 && needsRetry(best)) {
+        progress("段組み向けの設定で再読み取りしています…");
         try {
           await worker.setParameters({ tessedit_pageseg_mode: "4" });
           const dataC = await recognize(inputs[1]);
@@ -2664,17 +2739,21 @@
           if (merged !== best) best = merged;
           if (parsedC.score > best.score) {
             best = mergeParseItems(parsedC, best);
-            bestRaw = (dataC && dataC.text) || bestRaw;
+            bestRaw = dataC.text || bestRaw;
           }
         } catch (e) {
           if (token !== ocrToken) return null;
-          // 3パス目の失敗は致命的ではない（ここまでの結果を使う）
+          // 追加パスのみ失敗した場合は、すでに得た結果を保持する。
+          console.warn("Receipt OCR retry failed", e);
         }
       }
       best.rawText = bestRaw;
+      best.imageFallback = imageFallback;
       return best;
     } finally {
-      if (worker && worker.terminate) { try { await worker.terminate(); } catch (e) { /* ignore */ } }
+      if (worker && worker.terminate) {
+        try { await worker.terminate(); } catch (e) { console.warn("Tesseract terminate failed", e); }
+      }
     }
   }
   let recTaxMode = "";
@@ -2733,9 +2812,11 @@
     updateRecDiff();
   }
   const OCR_STAGE_MESSAGES = {
-    cdn: "読み取りエンジン（CDN）の読み込みに失敗しました。通信を確認して再読み取りしてね",
+    cdn: "OCRライブラリ（CDN）の読み込みに失敗しました。通信を確認して再読み取りしてね",
+    engine: "OCRエンジン／WASMの初期化に失敗しました。端末・通信環境を確認してね",
+    language: "日本語・英語の言語データを読み込めませんでした。通信を確認して再読み取りしてね",
     image: "画像の変換に失敗しました。撮り直して再読み取りしてね",
-    ocr: "OCRの実行に失敗しました。再読み取りを試してね"
+    ocr: "文字認識の実行に失敗しました。画像を撮り直して再読み取りしてね"
   };
   async function runAndFillReceipt(file) {
     lastReceiptFile = file;
@@ -2747,8 +2828,9 @@
       });
       if (!parsed || token !== ocrToken) return;
       applyParsedReceipt(parsed);
+      const fallbackNote = parsed.imageFallback ? "（画像補正なしで読み取り）" : "";
       if (parsed.items.length) {
-        setOcrStatus(`読み取り完了：品目${parsed.items.length}件を入力欄に反映したよ。内容を確認してね`, true);
+        setOcrStatus(`読み取り完了：品目${parsed.items.length}件を入力欄に反映したよ${fallbackNote}。内容を確認してね`, true);
         showToast("読み取ったよ。内容を確認してね");
       } else if (parsed.shop || parsed.paidTotal != null) {
         setOcrStatus("品目を抽出できなかったので、店舗・合計だけ反映したよ。原文を確認して手入力してね", true);
@@ -2760,6 +2842,7 @@
     } catch (e) {
       if (token !== ocrToken) return;
       const stage = e && e.stage;
+      console.error("Receipt OCR failed", { stage, error: e, cause: e && e.cause });
       setOcrStatus(OCR_STAGE_MESSAGES[stage] || "自動読み取りに失敗しました。再読み取りを試してね", true);
       showToast("自動読み取りできなかったので手入力してね");
     }
